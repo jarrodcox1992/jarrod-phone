@@ -1,0 +1,50 @@
+/* Responsive layout. Breakpoints: ≤1200px (narrow desktop), ≤992px (tablet:
+   the sidebar moves above the tabs), ≤768px (small tablet / phone: AI Neural's
+   saved-chats list moves above the chat), ≤480px (phone). The page is never
+   zoomed; it reflows. */
+
+/* Flex children must be allowed to shrink below their content's width. */
+.main, .chat-main, .tab-panel { min-width: 0; }
+
+/* The tab strip scrolls sideways with a visible cue and snaps to tabs. */
+.tabs { scroll-snap-type: x proximity; scrollbar-width: thin; }
+.tabs::-webkit-scrollbar { height: 4px; }
+.tabs::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+.tab { flex-shrink: 0; scroll-snap-align: start; white-space: nowrap; }
+
+@media (max-width: 1200px) {
+  .header { height: auto; min-height: 60px; flex-wrap: wrap; padding: 8px 12px; row-gap: 8px; }
+  .header-center { flex-wrap: wrap; justify-content: flex-start; order: 3; flex-basis: 100%; }
+  .header-right { flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+}
+
+@media (max-width: 992px) {
+  .app { height: auto; min-height: 100vh; padding: 8px; gap: 8px; }
+  .body { flex-direction: column; }
+  .sidebar { width: 100%; max-height: 32vh; flex-shrink: 0; }
+  /* The tab area gets a real height once the page stacks. */
+  .main { min-height: 78vh; }
+  .header-right { justify-content: flex-start; margin-left: 0; }
+}
+
+@media (max-width: 768px) {
+  .ai-layout { flex-direction: column; gap: 8px; }
+  .chat-sidebar {
+    width: 100%; flex-direction: row; flex-wrap: wrap; align-items: center;
+    border-right: none; border-bottom: 1px solid var(--border);
+    padding: 0 0 8px; max-height: 140px; gap: 8px;
+  }
+  .chat-sidebar .btn-full { width: auto; flex: 1 1 140px; }
+  .chat-sidebar .chat-list-header { flex-basis: 100%; }
+  .chat-sidebar .chat-list { flex-basis: 100%; max-height: 72px; overflow-y: auto; }
+  .chat-messages { padding: 10px; gap: 12px; }
+  .chat-input-area { padding: 10px; gap: 8px; }
+  .tab-panel.active { padding: 10px; }
+  .tab { padding: 10px 12px; }
+}
+
+@media (max-width: 480px) {
+  .header-title, .header .version { font-size: 12px; }
+  .chat-input-area .btn-send { padding: 10px 12px; }
+  .sidebar { max-height: 26vh; }
+}
