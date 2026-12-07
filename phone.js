@@ -1,26 +1,83 @@
-// Phone app layout: bottom tab bar, saved-chats drawer, chat as the start screen.
-// It drives the app's own (hidden) tab buttons, so renderer.js keeps all its logic,
-// and [SWITCH_TAB] tags from the AI still move the bottom bar.
+// Phone layout: one top bar, a bottom tab bar, a saved-chats drawer and the chat as the
+// start screen. It drives the app's own (hidden) tab buttons, so renderer.js keeps all
+// its logic, and [SWITCH_TAB] tags from the AI still move the bottom bar.
+//
+// It runs in three places and adapts to each:
+//   • the full server (server.js, on a Mac or on Android in Termux): every feature works,
+//     so it adds Tasks and System tabs. Used only on a narrow screen, or with ?phone.
+//   • the installed phone app (docs/, window.JarrodApp): DeepSeek chat only; adds the
+//     DeepSeek key card to Settings.
+//   • the claude.ai copy: chat only.
+// Shared by all three: docs/ gets a copy through `npm run phone-app:sync`.
 (function () {
   'use strict';
-  const TABS = [
-    { id: 'ai', ico: '💬', label: 'Chat' },
-    { id: 'logs', ico: '📟', label: 'Console' },
-    { id: 'uibuilder', ico: '🎨', label: 'Builder' },
-    { id: 'config', ico: '⚙️', label: 'Settings' },
-  ];
+  const MODE = window.JarrodApp ? 'app' : (window.__JARROD_ENV ? 'server' : 'artifact');
+  const FULL = MODE === 'server';
+  if (FULL && !/[?&]phone\b/.test(location.search) && !window.matchMedia('(max-width: 820px)').matches) return;
+
+  const TABS = FULL
+    ? [
+      { id: 'ai', ico: '💬', label: 'Chat' },
+      { id: 'logs', ico: '📟', label: 'Console' },
+      { id: 'scripts', ico: '🚀', label: 'Tasks' },
+      { id: 'system', ico: '🛰️', label: 'System' },
+      { id: 'config', ico: '⚙️', label: 'Settings' },
+    ]
+    : [
+      { id: 'ai', ico: '💬', label: 'Chat' },
+      { id: 'logs', ico: '📟', label: 'Console' },
+      { id: 'uibuilder', ico: '🎨', label: 'Builder' },
+      { id: 'config', ico: '⚙️', label: 'Settings' },
+    ];
 
   function init() {
-    document.body.classList.add('phone');
+    document.body.classList.add('phone', FULL ? 'phone-full' : 'phone-lite');
     const loader = document.getElementById('quantum-loader');
     if (loader) loader.classList.add('hidden');
     const app = document.querySelector('.app');
     const main = document.querySelector('.main');
     if (!app || !main) return;
 
-    // Bottom tab bar.
+    // ── System tab (full server only): the header controls and sidebar panels ──
+    let systemPanel = null;
+    if (FULL) {
+      systemPanel = document.createElement('div');
+      systemPanel.id = 'tab-content-system';
+      systemPanel.className = 'tab-panel phone-system';
+      systemPanel.style.display = 'none';
+      const head = document.createElement('div'); head.className = 'tab-header';
+      const ttl = document.createElement('span'); ttl.className = 'tab-title'; ttl.textContent = 'SYSTEM';
+      head.appendChild(ttl);
+      const actions = document.createElement('div'); actions.className = 'phone-actions';
+      for (const id of ['btn-watch-toggle', 'btn-launch-app', 'btn-stop-app', 'btn-cmd-palette']) {
+        const b = document.getElementById(id); if (b) actions.appendChild(b);
+      }
+      systemPanel.append(head, actions);
+      for (const id of ['boot-status-panel', 'build-sidebar-panel', 'metrics-sidebar-panel', 'pulse-sidebar-panel', 'diagnostics-sidebar-panel']) {
+        const p = document.getElementById(id); if (p) systemPanel.appendChild(p);
+      }
+      const content = document.querySelector('.tab-content');
+      if (content) content.appendChild(systemPanel);
+    }
+    function showSystem(on) {
+      if (!systemPanel) return;
+      if (on) {
+        for (const b of document.querySelectorAll('.tabs .tab')) b.classList.remove('active');
+        for (const v of document.querySelectorAll('.tab-panel')) { v.classList.remove('active'); v.style.display = 'none'; }
+        systemPanel.classList.add('active'); systemPanel.style.display = 'flex';
+      } else {
+        systemPanel.classList.remove('active'); systemPanel.style.display = 'none';
+      }
+      syncNav();
+    }
+    // Any real tab switch (a click or an AI [SWITCH_TAB]) leaves the System tab.
+    const tabs = document.querySelector('.tabs');
+    if (tabs && systemPanel) tabs.addEventListener('click', () => showSystem(false), true);
+
+    // ── Bottom tab bar ────────────────────────────────────────────────────────
     const nav = document.createElement('nav');
     nav.className = 'phone-nav';
+    nav.style.gridTemplateColumns = `repeat(${TABS.length}, minmax(0, 1fr))`;
     nav.setAttribute('aria-label', 'Sections');
     for (const t of TABS) {
       const b = document.createElement('button');
@@ -29,43 +86,38 @@
       const ico = document.createElement('span'); ico.className = 'ico'; ico.textContent = t.ico; ico.setAttribute('aria-hidden', 'true');
       const lab = document.createElement('span'); lab.textContent = t.label;
       b.append(ico, lab);
-      b.addEventListener('click', () => {
-        const real = document.querySelector(`.tabs .tab[data-tab="${t.id}"]`);
-        if (real) real.click();
-        closeDrawer();
-      });
+      b.addEventListener('click', () => { showTab(t.id); closeDrawer(); });
       nav.appendChild(b);
     }
     app.appendChild(nav);
 
     function showTab(id) {
+      if (id === 'system') return showSystem(true);
       const real = document.querySelector(`.tabs .tab[data-tab="${id}"]`);
-      if (real && !real.classList.contains('active')) real.click();
+      if (real && (!real.classList.contains('active') || (systemPanel && systemPanel.classList.contains('active')))) real.click();
     }
     function syncNav() {
+      const sys = systemPanel && systemPanel.classList.contains('active');
       const active = document.querySelector('.tabs .tab.active');
-      const id = active ? active.dataset.tab : '';
+      const id = sys ? 'system' : (active ? active.dataset.tab : '');
       for (const b of nav.querySelectorAll('button')) {
         if (b.dataset.tab === id) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
       }
     }
-    const tabs = document.querySelector('.tabs');
     if (tabs) new MutationObserver(syncNav).observe(tabs, { subtree: true, attributes: true, attributeFilter: ['class'] });
 
-    // Chat toolbar: drawer button, chat name, new chat.
-    const toolbar = document.querySelector('.chat-toolbar');
+    // ── Saved-chats drawer ────────────────────────────────────────────────────
     const sidebar = document.querySelector('.chat-sidebar');
     const layout = document.querySelector('.ai-layout');
     const scrim = document.createElement('div');
     scrim.className = 'phone-scrim';
     if (layout) layout.appendChild(scrim);
-
     function openDrawer() { if (sidebar) { sidebar.classList.add('open'); scrim.classList.add('open'); } }
     function closeDrawer() { if (sidebar) { sidebar.classList.remove('open'); scrim.classList.remove('open'); } }
     scrim.addEventListener('click', closeDrawer);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDrawer(); });
 
-    // Top bar: drawer button, name + open chat, new chat, AI light.
+    // ── Top bar: drawer button, name + open chat, new chat, AI light ──────────
     const headerLeft = document.querySelector('.header-left');
     const headerTitle = document.querySelector('.header-title');
     const headerRight = document.querySelector('.header-right');
@@ -86,7 +138,6 @@
     fresh.addEventListener('click', () => { showTab('ai'); const b = document.getElementById('btn-new-chat'); if (b) b.click(); });
     if (headerRight) headerRight.prepend(fresh);
 
-    // Show the open chat's name, as the drawer marks it.
     const list = document.getElementById('saved-chats-list');
     const syncTitle = () => {
       const act = list && list.querySelector('.active-chat');
@@ -98,14 +149,12 @@
       list.addEventListener('click', (e) => { if (!e.target.closest('button')) setTimeout(closeDrawer, 50); });
     }
     syncTitle();
+    if (sidebar) sidebar.addEventListener('click', (e) => { if (e.target.closest('#btn-new-chat')) setTimeout(closeDrawer, 50); });
 
-    // Quick prompts while the chat is empty.
-    const PROMPTS = [
-      'What can you do on my phone?',
-      'Switch to the aurora theme',
-      'Help me plan a new feature',
-      'Help me debug an error',
-    ];
+    // ── Quick prompts while the chat is empty ─────────────────────────────────
+    const PROMPTS = FULL
+      ? ['What can you do from here?', 'List the files in my workspace', 'Run the tests', 'Help me debug an error']
+      : ['What can you do on my phone?', 'Switch to the aurora theme', 'Help me plan a new feature', 'Help me debug an error'];
     const body = document.getElementById('ai-chat-body');
     const inputArea = document.querySelector('.chat-input-area');
     const welcome = document.createElement('div');
@@ -135,10 +184,6 @@
       }
     }).observe(document.body, { childList: true, subtree: true });
 
-    if (sidebar) sidebar.addEventListener('click', (e) => {
-      if (e.target.closest('#btn-new-chat')) setTimeout(closeDrawer, 50);
-    });
-
     const input = document.getElementById('ai-chat-input');
     if (input) {
       input.placeholder = 'Message Jarrod…';
@@ -148,21 +193,21 @@
 
     buildAiSettings(showTab);
 
-    // Start on the chat, or on Settings until a DeepSeek key is saved.
+    // Start on the chat (or, in the app, on Settings until a DeepSeek key is saved).
     setTimeout(() => {
-      const hasKey = !!(window.JarrodApp && window.JarrodApp.getAiSettings().key);
+      const needsKey = MODE === 'app' && !window.JarrodApp.getAiSettings().key;
       showTab('ai');
       syncNav();
-      // The app's own start-up opens the chat, so Settings follows a moment later.
-      if (!hasKey) setTimeout(() => showTab('config'), 1200);
+      if (needsKey) setTimeout(() => showTab('config'), 1200);
     }, 0);
 
-    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    if (MODE === 'app' && 'serviceWorker' in navigator && location.protocol === 'https:') {
       navigator.serviceWorker.register('sw.js').catch(() => { /* runs fine without offline support */ });
     }
   }
 
-  // DeepSeek key and model, at the top of Settings. The key stays on this phone.
+  // DeepSeek key and model, at the top of Settings (installed app only). The key stays
+  // on this phone.
   function buildAiSettings(showTab) {
     const app = window.JarrodApp;
     const panel = document.getElementById('tab-content-config');

@@ -103,12 +103,12 @@ body.phone .chat-sidebar .chat-list { flex-basis: auto !important; }
 /* Smaller notices on a phone. */
 body.phone .toast-notification { padding: 8px 12px !important; font-size: 13px !important; border-radius: 10px; }
 
-/* Settings: only what applies on the phone. Workspace, watch patterns, commands,
+/* Settings (app and claude.ai copy): only what applies there. Workspace, watch patterns, commands,
    provider and key are Mac settings; updates come from republishing this page. */
-body.phone #tab-content-config .tab-actions,
-body.phone #update-section,
-body.phone #tab-content-config .panel:has(#cfg-proj-name) { display: none !important; }
-body.phone #zone-config-panel::before {
+body.phone-lite #tab-content-config .tab-actions,
+body.phone-lite #update-section,
+body.phone-lite #tab-content-config .panel:has(#cfg-proj-name) { display: none !important; }
+body.phone-lite #zone-config-panel::before {
   content: "Workspace, commands and builds are on the Mac version.";
   display: block; margin: 4px 0 12px; padding: 12px 14px; border-radius: 10px; font-size: 13px; line-height: 1.45;
   color: var(--text-secondary); background: var(--bg-tertiary); border: 1px solid var(--border);
@@ -177,4 +177,15 @@ body.phone .phone-ai-note a { color: var(--cyan); }
 body.phone .phone-ai-status { min-height: 1.45em; color: var(--text-primary); }
 
 /* The desktop boot animation only delays a phone; the installed app has its own splash. */
-body.phone #quantum-loader, #quantum-loader:has(~ * .phone-nav) { display: none !important; }
+body.phone #quantum-loader { display: none !important; }
+
+/* ── Full server (Mac, or Android in Termux): System tab and full Settings ── */
+body.phone .phone-system { flex-direction: column; gap: 12px; }
+body.phone .phone-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+body.phone .phone-actions .btn { min-height: 44px; width: 100%; font-size: 13px; }
+body.phone .phone-system .panel { margin: 0; }
+body.phone .phone-system .build-grid, body.phone .phone-system .btn-grid { gap: 8px; }
+body.phone-full #tab-content-config [style*="grid-template-columns"] { grid-template-columns: minmax(0, 1fr) !important; }
+body.phone-full #tab-content-config .tab-actions { flex-wrap: wrap; gap: 8px; }
+body.phone-full #tab-content-config input, body.phone-full #tab-content-config select { font-size: 16px !important; min-height: 44px; }
+body.phone-full #tab-content-scripts .tab-header { flex-wrap: wrap; }
