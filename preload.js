@@ -204,6 +204,7 @@ contextBridge.exposeInMainWorld('ElectronAgent', {
   listSavedChats: () => ipcRenderer.invoke('list-saved-chats'),
   loadSavedChat: (filename) => ipcRenderer.invoke('load-saved-chat', filename),
   saveSavedChat: (filename, content) => ipcRenderer.invoke('save-saved-chat', { filename, content }),
+  renameSavedChat: (oldName, newName) => ipcRenderer.invoke('rename-saved-chat', { oldName, newName }),
   deleteSavedChat: (filename) => ipcRenderer.invoke('delete-saved-chat', filename),
   getUserContext: () => ipcRenderer.invoke('get-user-context'),
   updateUserContext: (updates) => ipcRenderer.invoke('update-user-context', updates),

@@ -3,60 +3,48 @@
 
 // --- Quantum Boot Sequence ---
 function initiateBootSequence() {
-  console.log('[BOOT] initiateBootSequence started');
   const loader = document.getElementById('quantum-loader');
   const percentText = document.getElementById('load-percentage');
   const progressFill = document.getElementById('load-progress-fill');
   const subtext = document.getElementById('loader-subtext');
 
-  console.log('[BOOT] Elements found:', {
-    loader: !!loader,
-    percentText: !!percentText,
-    progressFill: !!progressFill,
-    subtext: !!subtext
-  });
+  const finishBoot = () => {
+    if (loader) loader.classList.add('hidden');
+    appendLogLine('⚡ QUANTUM NEXUS v12.7 ONLINE. WELCOME, DEVELOPER.', 'success');
+    if (!document.body?.classList.contains('phone')) {
+      setTimeout(() => window.uiManager?.showToast('Quantum Nexus v12.7 Online ⚡', 'success', 3500), 300);
+    }
+    setTimeout(() => {
+      if (!isWatcherActive && !window.JarrodApp) {
+        window.ElectronAgent.startWatcher();
+      }
+    }, 600);
+  };
+
+  // On phone mode the loader is hidden — finish immediately for instant startup.
+  if (document.body?.classList.contains('phone') || !loader || loader.classList.contains('hidden')) {
+    finishBoot();
+    return;
+  }
 
   const stages = [
-    { threshold: 15, text: "Booting Quantum Core Matrices..." },
-    { threshold: 35, text: "Linking Neural Pathway Bridges..." },
-    { threshold: 55, text: "Calibrating Nexus Grid Architecture..." },
-    { threshold: 75, text: "Syncing Multiverse State Layers..." },
-    { threshold: 90, text: "Activating Holographic Interface..." },
+    { threshold: 30, text: "Booting Quantum Core Matrices..." },
+    { threshold: 65, text: "Linking Neural Pathway Bridges..." },
     { threshold: 100, text: "QUANTUM NEXUS ONLINE." }
   ];
 
   let progress = 0;
-  console.log('[BOOT] Starting progress interval');
   const interval = setInterval(() => {
-    progress += Math.floor(Math.random() * 4) + 1;
-    if (progress > 100) progress = 100;
-
-    console.log('[BOOT] Progress:', progress);
+    progress = Math.min(100, progress + 18);
     if (percentText) percentText.textContent = progress;
     if (progressFill) progressFill.style.width = `${progress}%`;
-
     const stage = stages.find(s => progress <= s.threshold);
     if (stage && subtext) subtext.textContent = stage.text;
-
-    if (progress === 100) {
-      console.log('[BOOT] Progress reached 100, clearing interval');
+    if (progress >= 100) {
       clearInterval(interval);
-      setTimeout(() => {
-        console.log('[BOOT] Hiding loader overlay');
-        if (loader) loader.classList.add('hidden');
-        appendLogLine('⚡ QUANTUM NEXUS v12.0 ONLINE. WELCOME, DEVELOPER.', 'success');
-        // Fire initial toast
-        setTimeout(() => window.uiManager?.showToast('Quantum Nexus v12.0 Online ⚡', 'success', 4000), 500);
-        
-        // Auto-start watcher
-        setTimeout(() => {
-          if (!isWatcherActive && !window.JarrodApp) {
-            window.ElectronAgent.startWatcher();
-          }
-        }, 1000);
-      }, 800);
+      setTimeout(finishBoot, 200);
     }
-  }, 60);
+  }, 45);
 }
 
 // ── PORTAL: Inter-PID State Auto-Save & Transfer (renderer client) ────────
@@ -879,15 +867,8 @@ bindAction('btn-screenshot', async () => {
 });
 
 bindAction('btn-reset', () => {
-  if (confirm('Reset AI conversation history?')) {
-    aiHistory = [];
-    const chatBody = getEl('ai-chat-body');
-    if (chatBody) {
-      chatBody.innerHTML = '';
-      renderAgentCards();
-    }
-    appendLogLine('[AI] Conversation history reset.', 'warning');
-  }
+  startNewChatSession();
+  window.uiManager?.showToast('Started a fresh chat session.', 'info', 2500);
 });
 
 bindAction('btn-new-project', () => {
@@ -1966,95 +1947,247 @@ function appendChatMessage(sender, text, isBot = false, agentId = 'jarrod', time
 // ─── Saved Chat Session Management ───────────────────────────────────────────
 let currentChatFilename = null;
 let listedChatFiles = new Set();
+let cachedChatMeta = [];
+let savedChatsFilter = '';
+const LAST_CHAT_KEY = 'jarrod:lastChat';
+
+function rememberLastChat(filename) {
+  try {
+    if (filename) localStorage.setItem(LAST_CHAT_KEY, filename);
+    else localStorage.removeItem(LAST_CHAT_KEY);
+  } catch {}
+}
+
+function getRememberedLastChat() {
+  try { return localStorage.getItem(LAST_CHAT_KEY) || ''; } catch { return ''; }
+}
+
+function slugFromFirstUserMessage(chatBody) {
+  if (!chatBody) return '';
+  const firstUserMsg = [...chatBody.querySelectorAll('.user-bubble')].find(m => !isHistoryBubble(m));
+  if (!firstUserMsg) return '';
+  const fullText = (chatSource.get(firstUserMsg)?.text || firstUserMsg.querySelector('div:last-child')?.textContent || '').trim();
+  return fullText
+    .replace(/\[(?:RESULTS|SYSTEM_NUDGE)\][\s\S]*?\[\/(?:RESULTS|SYSTEM_NUDGE)\]/gi, '')
+    .trim()
+    .slice(0, 36)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '');
+}
+
+function friendlyChatTitle(file, metaEntry) {
+  if (metaEntry && metaEntry.title) return metaEntry.title;
+  let title = String(file || '').replace(/\.md$/i, '');
+  if (/^chat-\d{4}-\d{2}-\d{2}/i.test(title)) {
+    const parts = title.split('-');
+    if (parts.length >= 7) return `Chat · ${parts[1]}/${parts[2]}/${parts[3]} ${parts[4]}:${parts[5]}`;
+  }
+  return title.replace(/-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}$/, '').replace(/-/g, ' ').trim() || title;
+}
 
 async function initSavedChats() {
   const btnNewChat = getEl('btn-new-chat');
   const btnSaveChat = getEl('btn-save-chat');
-  
+  const searchInput = getEl('saved-chats-search');
+
   if (btnNewChat) {
     btnNewChat.addEventListener('click', () => {
       startNewChatSession();
     });
   }
-  
+
   if (btnSaveChat) {
     btnSaveChat.addEventListener('click', () => {
       saveCurrentChatSession();
     });
   }
-  
-  // Load the initial list of chats
+
+  if (searchInput) {
+    searchInput.addEventListener('input', () => {
+      savedChatsFilter = searchInput.value.trim().toLowerCase();
+      renderSavedChatsItems();
+    });
+  }
+
+  // Load the initial list of chats and auto-restore the last open saved chat if still present.
   await refreshSavedChatsList();
+  const lastChat = getRememberedLastChat();
+  const chatBody = getEl('ai-chat-body');
+  const hasMessagesAlready = !!(chatBody && chatBody.querySelector('.ai-chat-msg'));
+  if (lastChat && listedChatFiles.has(lastChat) && !hasMessagesAlready) {
+    await loadSavedChatSession(lastChat, { quiet: true });
+  }
+}
+
+function renderSavedChatsItems() {
+  const container = getEl('saved-chats-list');
+  if (!container) return;
+  container.innerHTML = '';
+
+  const q = savedChatsFilter;
+  const items = q
+    ? cachedChatMeta.filter((m) =>
+        m.title.toLowerCase().includes(q)
+        || m.filename.toLowerCase().includes(q)
+        || (m.preview && m.preview.toLowerCase().includes(q))
+      )
+    : cachedChatMeta;
+
+  if (!items.length) {
+    const placeholder = document.createElement('div');
+    placeholder.style.cssText = 'color: var(--text-muted); font-size: 11px; font-style: italic; padding: 12px; text-align: center;';
+    placeholder.textContent = q ? 'No matching saved chats' : 'No saved chats yet';
+    container.appendChild(placeholder);
+    return;
+  }
+
+  items.forEach((metaEntry) => {
+    const file = metaEntry.filename;
+    const title = friendlyChatTitle(file, metaEntry);
+    const item = document.createElement('div');
+    item.className = `chat-item-link ${file === currentChatFilename ? 'active-chat' : ''}`;
+    item.dataset.filename = file;
+
+    const textWrap = document.createElement('div');
+    textWrap.style.cssText = 'flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;';
+
+    const titleEl = document.createElement('span');
+    titleEl.className = 'chat-item-title';
+    titleEl.textContent = title;
+    titleEl.title = file;
+    textWrap.appendChild(titleEl);
+
+    if (metaEntry.preview && metaEntry.preview.toLowerCase() !== title.toLowerCase()) {
+      const prevEl = document.createElement('span');
+      prevEl.style.cssText = 'font-size:10px;opacity:0.65;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+      prevEl.textContent = metaEntry.preview;
+      textWrap.appendChild(prevEl);
+    }
+    item.appendChild(textWrap);
+
+    const actions = document.createElement('div');
+    actions.style.cssText = 'display:flex;align-items:center;gap:2px;flex:none;';
+
+    // Inline non-blocking Rename button (works smoothly in standalone Android PWAs too)
+    if (window.ElectronAgent?.renameSavedChat) {
+      const renameBtn = document.createElement('button');
+      renameBtn.type = 'button';
+      renameBtn.className = 'chat-item-delete';
+      renameBtn.textContent = '✎';
+      renameBtn.title = 'Rename chat';
+      renameBtn.setAttribute('aria-label', `Rename ${title}`);
+      renameBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (item.querySelector('.chat-rename-input')) return;
+        const inp = document.createElement('input');
+        inp.type = 'text';
+        inp.className = 'chat-rename-input';
+        inp.value = title;
+        inp.style.cssText = 'width:100%;padding:3px 6px;border-radius:4px;border:1px solid var(--accent);background:rgba(0,0,0,0.6);color:#fff;font-size:12px;';
+        const finishRename = async (commit) => {
+          const val = inp.value.trim();
+          if (commit && val && val !== title) {
+            const res = await window.ElectronAgent.renameSavedChat(file, val).catch((err) => ({ error: err.message }));
+            if (res?.success && res.filename) {
+              if (currentChatFilename === file) {
+                currentChatFilename = res.filename;
+                rememberLastChat(res.filename);
+              }
+              window.uiManager?.showToast(`Renamed chat to "${val}"`, 'success', 2000);
+              await refreshSavedChatsList();
+              return;
+            }
+            window.uiManager?.showToast(res?.error || 'Could not rename chat', 'error', 3000);
+          }
+          renderSavedChatsItems();
+        };
+        inp.addEventListener('click', (ev) => ev.stopPropagation());
+        inp.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter') { ev.preventDefault(); finishRename(true); }
+          else if (ev.key === 'Escape') { ev.preventDefault(); finishRename(false); }
+        });
+        inp.addEventListener('blur', () => finishRename(true));
+        textWrap.replaceChildren(inp);
+        inp.focus();
+        inp.select();
+      });
+      actions.appendChild(renameBtn);
+    }
+
+    // Two-tap safe Delete (no blocking window.confirm that breaks in standalone Android PWAs)
+    const deleteBtn = document.createElement('button');
+    deleteBtn.type = 'button';
+    deleteBtn.className = 'chat-item-delete';
+    deleteBtn.textContent = '×';
+    deleteBtn.title = 'Delete chat (tap twice to confirm)';
+    deleteBtn.setAttribute('aria-label', `Delete ${title}`);
+    let confirmTimer = null;
+    deleteBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (!deleteBtn.dataset.armed) {
+        deleteBtn.dataset.armed = '1';
+        deleteBtn.textContent = '✓';
+        deleteBtn.style.color = 'var(--red, #ff4d6d)';
+        deleteBtn.title = 'Tap again to delete';
+        confirmTimer = setTimeout(() => {
+          delete deleteBtn.dataset.armed;
+          deleteBtn.textContent = '×';
+          deleteBtn.style.color = '';
+          deleteBtn.title = 'Delete chat (tap twice to confirm)';
+        }, 3500);
+        return;
+      }
+      if (confirmTimer) clearTimeout(confirmTimer);
+      deleteBtn.disabled = true;
+      const delRes = await window.ElectronAgent.deleteSavedChat(file).catch((err) => ({ error: err.message }));
+      if (delRes?.success) {
+        appendLogLine(`Deleted chat: ${title}`, 'warning');
+        if (currentChatFilename === file) {
+          startNewChatSession();
+        } else {
+          await refreshSavedChatsList();
+        }
+      } else {
+        deleteBtn.disabled = false;
+        appendLogLine(`Delete failed: ${delRes?.error || 'unknown error'}`, 'error');
+        window.uiManager?.showToast(`Delete failed: ${delRes?.error || 'unknown error'}`, 'error', 3000);
+      }
+    });
+    actions.appendChild(deleteBtn);
+    item.appendChild(actions);
+
+    item.addEventListener('click', () => {
+      if (item.querySelector('.chat-rename-input')) return;
+      loadSavedChatSession(file);
+    });
+
+    container.appendChild(item);
+  });
 }
 
 async function refreshSavedChatsList() {
   const container = getEl('saved-chats-list');
   if (!container) return;
-  
-  const result = await window.ElectronAgent.listSavedChats();
-  if (result.error) {
-    appendLogLine(`Failed to list saved chats: ${result.error}`, 'error');
+
+  let result;
+  try {
+    result = await window.ElectronAgent.listSavedChats();
+  } catch (err) {
+    appendLogLine(`Failed to list saved chats: ${err.message}`, 'error');
     return;
   }
-  // Clear only after the async call resolves so concurrent refreshes never duplicate items.
-  container.innerHTML = '';
-  listedChatFiles = new Set(result.files || []);
-  
-  if (!result.files || result.files.length === 0) {
-    const placeholder = document.createElement('div');
-    placeholder.style.cssText = 'color: var(--text-muted); font-size: 10px; font-style: italic; padding: 10px; text-align: center;';
-    placeholder.textContent = 'No saved chats';
-    container.appendChild(placeholder);
+  if (!result || result.error) {
+    appendLogLine(`Failed to list saved chats: ${result?.error || 'unknown error'}`, 'error');
     return;
   }
-  
-  result.files.forEach(file => {
-    const item = document.createElement('div');
-    item.className = `chat-item-link ${file === currentChatFilename ? 'active-chat' : ''}`;
-    
-    // Display friendly title: remove the .md extension and format timestamps if present
-    let title = file.replace(/\.md$/, '');
-    if (title.startsWith('chat-')) {
-      const parts = title.split('-');
-      if (parts.length >= 7) {
-        title = `Chat - ${parts[1]}/${parts[2]}/${parts[3]} ${parts[4]}:${parts[5]}`;
-      }
-    }
-    
-    const titleEl = document.createElement('span');
-    titleEl.className = 'chat-item-title';
-    titleEl.textContent = title;
-    titleEl.title = file;
-    item.appendChild(titleEl);
-    
-    const deleteBtn = document.createElement('button');
-    deleteBtn.className = 'chat-item-delete';
-    deleteBtn.innerHTML = '×';
-    deleteBtn.title = 'Delete Chat';
-    deleteBtn.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      if (confirm(`Are you sure you want to delete "${title}"?`)) {
-        const delRes = await window.ElectronAgent.deleteSavedChat(file);
-        if (delRes.success) {
-          appendLogLine(`Deleted chat: ${title}`, 'warning');
-          if (currentChatFilename === file) {
-            startNewChatSession();
-          } else {
-            refreshSavedChatsList();
-          }
-        } else {
-          appendLogLine(`Delete failed: ${delRes.error}`, 'error');
-        }
-      }
-    });
-    item.appendChild(deleteBtn);
-    
-    item.addEventListener('click', () => {
-      loadSavedChatSession(file);
-    });
-    
-    container.appendChild(item);
-  });
+  const files = Array.isArray(result.files) ? result.files : [];
+  listedChatFiles = new Set(files);
+  cachedChatMeta = Array.isArray(result.meta) && result.meta.length === files.length
+    ? result.meta
+    : files.map((filename) => ({ filename, title: friendlyChatTitle(filename), preview: '', updatedAt: 0 }));
+
+  renderSavedChatsItems();
 }
 
 function startNewChatSession() {
@@ -2062,6 +2195,7 @@ function startNewChatSession() {
   if (aiBusy) stopCurrentReply?.();
   aiHistory = [];
   currentChatFilename = null;
+  rememberLastChat(null);
   const chatBody = getEl('ai-chat-body');
   if (chatBody) {
     chatBody.innerHTML = '';
@@ -2071,75 +2205,93 @@ function startNewChatSession() {
   refreshSavedChatsList();
 }
 
-async function loadSavedChatSession(filename) {
+async function loadSavedChatSession(filename, opts = {}) {
   chatGeneration++;
+  const loadGen = chatGeneration;
   if (aiBusy) stopCurrentReply?.();
-  appendLogLine(`[AI] Loading chat: ${filename}...`, 'system');
-  const result = await window.ElectronAgent.loadSavedChat(filename);
-  if (result.error) {
-    appendLogLine(`Failed to load chat: ${result.error}`, 'error');
+  if (!opts.quiet) appendLogLine(`[AI] Loading chat: ${filename}...`, 'system');
+  let result;
+  try {
+    result = await window.ElectronAgent.loadSavedChat(filename);
+  } catch (err) {
+    appendLogLine(`Failed to load chat: ${err.message}`, 'error');
     return;
   }
-  
+  if (loadGen !== chatGeneration) return; // another chat switch superseded this load
+  if (!result || result.error) {
+    appendLogLine(`Failed to load chat: ${result?.error || 'unknown error'}`, 'error');
+    if (getRememberedLastChat() === filename) rememberLastChat(null);
+    return;
+  }
+
   currentChatFilename = filename;
-  
+  rememberLastChat(filename);
+
   const chatBody = getEl('ai-chat-body');
   if (chatBody) chatBody.innerHTML = '';
-  
-  const messages = parseChatLog(result.content);
-  messages.forEach(m => {
-    if (!m.text) return;
-    appendParsedMessage(m);
+
+  const parsed = parseChatLog(result.content).filter((m) => {
+    if (!m.text) return false;
+    // Skip any legacy leaked internal system nudges or raw tool results.
+    if (m.role === 'user' && /^\s*\[(?:SYSTEM_NUDGE|RESULTS)\]/.test(m.text)) return false;
+    return true;
   });
-  aiHistory = buildAiHistory(messages);
-  
-  appendLogLine('Chat loaded.', 'success');
+
+  if (parsed.length) {
+    parsed.forEach((m) => {
+      const cleaned = m.role === 'model' ? (stripPathwayTags(m.text) || m.text) : m.text;
+      if (cleaned) appendParsedMessage({ ...m, text: cleaned });
+    });
+    aiHistory = buildAiHistory(parsed);
+  } else {
+    // Recovery fallback: if a legacy/manual .md file lacks ### USER headings, show its raw text instead of a blank screen.
+    const fallbackText = String(result.content || '')
+      .replace(/^#\s+Chat Log[^\n]*\n*/i, '')
+      .replace(/^(?:-{80}|={80})\s*$/gm, '')
+      .trim();
+    if (fallbackText) {
+      appendParsedMessage({ role: 'model', text: fallbackText, time: '' });
+      aiHistory = [{ role: 'model', text: fallbackText }];
+    } else {
+      renderAgentCards();
+      aiHistory = [];
+    }
+  }
+
+  if (!opts.quiet) appendLogLine('Chat loaded.', 'success');
   refreshSavedChatsList();
 }
 
 async function saveCurrentChatSession() {
   const chatBody = getEl('ai-chat-body');
   if (!chatBody) return;
-  
+
   const messages = chatBody.querySelectorAll('.ai-chat-msg');
   if (!hasSavableMessages(messages)) {
+    window.uiManager?.showToast('Send a message first before saving.', 'info', 2500);
     appendLogLine('Cannot save an empty chat.', 'warning');
     return;
   }
-  
-  // Generate a title based on the first user message's source text (works even when media is attached)
-  let chatTitle = '';
-  const firstUserMsg = [...chatBody.querySelectorAll('.user-bubble')].find(m => !isHistoryBubble(m));
-  if (firstUserMsg) {
-    const fullText = (chatSource.get(firstUserMsg)?.text || firstUserMsg.querySelector('div:last-child')?.textContent || '').trim();
-    if (fullText) {
-      chatTitle = fullText.slice(0, 30).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-    }
-  }
-  
-  if (!chatTitle) {
-    chatTitle = 'untitled-chat';
-  }
-  
-  // Ask user for a filename or generate timestamped one
+
+  const chatTitle = slugFromFirstUserMessage(chatBody) || 'untitled-chat';
   const timestamp = new Date().toISOString().replace(/T/, '-').replace(/\..+/, '').replace(/:/g, '-');
-  const defaultFilename = `${chatTitle}-${timestamp}.md`;
-  
-  const filename = prompt('Enter a filename for this chat:', currentChatFilename || defaultFilename);
-  if (!filename) return; // user cancelled
-  
-  const sanitizedFilename = filename.endsWith('.md') ? filename : `${filename}.md`;
-  
-  // Construct markdown content from the HTML elements
-  const markdown = chatMarkdown(messages, sanitizedFilename);
-  
-  const saveRes = await window.ElectronAgent.saveSavedChat(sanitizedFilename, markdown);
-  if (saveRes.success) {
-    currentChatFilename = sanitizedFilename;
-    appendLogLine(`Chat saved as ${sanitizedFilename}`, 'success');
-    refreshSavedChatsList();
-  } else {
-    appendLogLine(`Failed to save chat: ${saveRes.error}`, 'error');
+  const targetFilename = currentChatFilename || `${chatTitle}-${timestamp}.md`;
+  const markdown = chatMarkdown(messages, targetFilename);
+
+  try {
+    const saveRes = await window.ElectronAgent.saveSavedChat(targetFilename, markdown);
+    if (saveRes?.success) {
+      currentChatFilename = targetFilename;
+      rememberLastChat(targetFilename);
+      appendLogLine(`Chat saved as ${targetFilename}`, 'success');
+      window.uiManager?.showToast('Chat saved ✓ (tap ✎ in Saved Chats to rename)', 'success', 2500);
+      await refreshSavedChatsList();
+    } else {
+      appendLogLine(`Failed to save chat: ${saveRes?.error || 'unknown error'}`, 'error');
+      window.uiManager?.showToast(`Failed to save chat: ${saveRes?.error || 'unknown error'}`, 'error', 3500);
+    }
+  } catch (err) {
+    appendLogLine(`Failed to save chat: ${err.message}`, 'error');
   }
 }
 
@@ -2162,23 +2314,29 @@ function chatMarkdown(messages, filename) {
 }
 
 async function autoSaveCurrentChat() {
-  if (!currentChatFilename) {
-    // Each new chat gets its own file; a fixed name made every new chat overwrite the last one.
-    const stamp = new Date().toISOString().replace(/T/, '-').replace(/\..+/, '').replace(/:/g, '-');
-    currentChatFilename = `chat-${stamp}.md`;
-  }
-  
   const chatBody = getEl('ai-chat-body');
   if (!chatBody) return;
-  
+
   const messages = chatBody.querySelectorAll('.ai-chat-msg');
   if (!hasSavableMessages(messages)) return;
-  
+
+  if (!currentChatFilename) {
+    // Give each new chat a readable slug from the first user message + timestamp.
+    const slug = slugFromFirstUserMessage(chatBody) || 'chat';
+    const stamp = new Date().toISOString().replace(/T/, '-').replace(/\..+/, '').replace(/:/g, '-');
+    currentChatFilename = `${slug}-${stamp}.md`;
+  }
+
   const markdown = chatMarkdown(messages, currentChatFilename);
-  
-  await window.ElectronAgent.saveSavedChat(currentChatFilename, markdown);
-  // The list only changes when this save created the file; skip the IPC + DOM rebuild otherwise.
-  if (!listedChatFiles.has(currentChatFilename)) await refreshSavedChatsList();
+  try {
+    const res = await window.ElectronAgent.saveSavedChat(currentChatFilename, markdown);
+    if (res?.success) {
+      rememberLastChat(currentChatFilename);
+      if (!listedChatFiles.has(currentChatFilename)) await refreshSavedChatsList();
+    }
+  } catch (err) {
+    appendLogLine(`Auto-save chat skipped: ${err.message}`, 'warning');
+  }
 }
 
 // Load History shows only the most recent messages of the log; it runs at every startup.
@@ -3615,7 +3773,7 @@ async function processAgentPathways(text, onProgress) {
   }
   if (/\[(?:NEW_CHAT|BRANCH_CHAT)(?::[^\]]*)?\]/.test(text)) {
     const mTitle = text.match(/\[(?:NEW_CHAT|BRANCH_CHAT):\s*([^\]]+)\]/);
-    const titleSlug = mTitle ? mTitle[1].trim().replace(/[^a-zA-Z0-9._ -]/g, '').replace(/\s+/g, '-') : '';
+    const titleSlug = mTitle ? mTitle[1].trim().replace(/[^a-zA-Z0-9 _-]/g, '').replace(/\s+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) : '';
     startNewChatSession();
     if (titleSlug) currentChatFilename = `${titleSlug}.md`;
     appendLogLine(`[PATHWAY] Started new chat session${titleSlug ? `: ${titleSlug}` : ''}`, 'success');
@@ -3851,14 +4009,11 @@ async function renderConfigForm() {
                 <option value="openhermes:latest" ${model === 'openhermes:latest' ? 'selected' : ''}>openhermes:latest</option>
               </optgroup>
               <optgroup label="GOOGLE GEMINI">
-                <option value="gemini-4-neon" ${model === 'gemini-4-neon' ? 'selected' : ''}>gemini-4-neon</option>
-                <option value="gemini-4-carbon" ${model === 'gemini-4-carbon' ? 'selected' : ''}>gemini-4-carbon</option>
-                <option value="gemini-4-argon" ${model === 'gemini-4-argon' ? 'selected' : ''}>gemini-4-argon</option>
-                <option value="gemini-4-hydrogen" ${model === 'gemini-4-hydrogen' ? 'selected' : ''}>gemini-4-hydrogen</option>
                 <option value="gemini-2.5-flash" ${model === 'gemini-2.5-flash' ? 'selected' : ''}>gemini-2.5-flash</option>
                 <option value="gemini-2.5-pro" ${model === 'gemini-2.5-pro' ? 'selected' : ''}>gemini-2.5-pro</option>
+                <option value="gemini-2.5-flash-lite" ${model === 'gemini-2.5-flash-lite' ? 'selected' : ''}>gemini-2.5-flash-lite</option>
                 <option value="gemini-2.0-flash" ${model === 'gemini-2.0-flash' ? 'selected' : ''}>gemini-2.0-flash</option>
-                <option value="gemini-2.0-flash-lite" ${model === 'gemini-2.0-flash-lite' ? 'selected' : ''}>gemini-2.0-flash-lite</option>
+                <option value="gemini-flash-latest" ${model === 'gemini-flash-latest' ? 'selected' : ''}>gemini-flash-latest</option>
               </optgroup>
               <optgroup label="OPENAI">
                 <option value="gpt-4o" ${model === 'gpt-4o' ? 'selected' : ''}>gpt-4o</option>
@@ -4027,7 +4182,7 @@ async function renderConfigForm() {
   // Known models per provider (fallback defaults)
   const KNOWN_MODELS = {
     ollama: ['gemma4:26b','llama3.1:8b','llama3.2:latest','llama3.3:70b-instruct-q4_K_M','codellama:latest','deepseek-coder:latest','mistral:latest','mixtral:latest','qwen2.5-coder:latest','phi3:latest','command-r:latest','gemma:latest','vicuna:latest','yi:latest','solar:latest'],
-    gemini: ['gemini-4-neon','gemini-4-carbon','gemini-4-argon','gemini-4-hydrogen','gemini-2.5-flash','gemini-2.5-pro','gemini-2.0-flash','gemini-2.0-flash-lite','gemini-flash-latest'],
+    gemini: ['gemini-2.5-flash','gemini-2.5-pro','gemini-2.5-flash-lite','gemini-2.0-flash','gemini-flash-latest'],
     openai: ['gpt-4o','gpt-4o-mini','gpt-4-turbo','gpt-4','gpt-3.5-turbo','o1','o1-mini','o1-pro','o3','o3-mini','o4-mini'],
     anthropic: ['claude-sonnet-4-20250514','claude-3-5-sonnet-20241022','claude-3-5-haiku-20241022','claude-3-opus-20240229','claude-3-haiku-20240307'],
     deepseek: ['deepseek-flash','deepseek-v4-pro'],
@@ -4053,6 +4208,9 @@ async function renderConfigForm() {
 
     if (prov === 'deepseek' && LEGACY_DEEPSEEK_MODELS.has(selectModel)) {
       selectModel = 'deepseek-flash';
+    }
+    if (prov === 'gemini' && /^gemini-4-/.test(String(selectModel || ''))) {
+      selectModel = 'gemini-2.5-flash';
     }
     if (prov === 'auto') {
       modelSelect.innerHTML = '<option value="auto" selected>Picked for each message</option>';

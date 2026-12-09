@@ -28,8 +28,8 @@
   // ── DeepSeek, called straight from the phone ───────────────────────────────
   // The key is kept only in this browser's storage and is sent only to DeepSeek
   // (the page's Content-Security-Policy allows no other host).
-  const APP_VERSION = '12.6.1';
-  const APP_CACHE = 'jarrod-app-v19';
+  const APP_VERSION = '12.7.0';
+  const APP_CACHE = 'jarrod-app-v20';
 
   const DEEPSEEK_URL = 'https://api.deepseek.com/chat/completions';
   const DEFAULT_MODEL = 'deepseek-flash';
@@ -224,10 +224,66 @@
     'mark-error-resolved': () => ({ success: true }),
     'load-ui-state': () => ({ content: store.get('ui-state', '') }),
     'save-ui-state': (_e, content) => { store.set('ui-state', typeof content === 'string' ? content : (content && content.content) || ''); return { success: true }; },
-    'list-saved-chats': () => ({ success: true, files: Object.keys(chats()).sort().reverse() }),
-    'save-saved-chat': (_e, a) => { const c = chats(); const k = String((a && a.filename) || 'chat.md'); if (k === '__proto__' || k === 'constructor' || k === 'prototype') return { success: false, error: 'Invalid filename' }; c[k] = String((a && a.content) || ''); store.set('chats', c); return { success: true }; },
+    'list-saved-chats': () => {
+      const c = chats();
+      const metaStore = store.get('chats-meta', {});
+      const meta = Object.keys(c).map((filename) => {
+        const content = String(c[filename] || '');
+        if (!content.trim()) return null;
+        let title = filename.replace(/\.md$/i, '');
+        let preview = '';
+        const mUser = content.match(/^###\s*(?:👤\s*)?USER\s*[-—][^\n]*\n+([\s\S]*?)(?:\n###\s*|\n-{80}|\n={80}|$)/mi);
+        if (mUser) {
+          const first = mUser[1].replace(/\s+/g, ' ').trim();
+          if (first) {
+            preview = first.slice(0, 90);
+            if (/^chat-\d{4}-\d{2}-\d{2}/i.test(title)) title = first.slice(0, 48) + (first.length > 48 ? '…' : '');
+          }
+        }
+        title = title.replace(/-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}$/, '').replace(/-/g, ' ').trim() || title;
+        return { filename, title, preview, updatedAt: Number(metaStore[filename]) || 0 };
+      }).filter(Boolean).sort((a, b) => (b.updatedAt - a.updatedAt) || b.filename.localeCompare(a.filename));
+      return { success: true, files: meta.map((m) => m.filename), meta };
+    },
+    'save-saved-chat': (_e, a) => {
+      const c = chats();
+      const k = String((a && a.filename) || 'chat.md');
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') return { success: false, error: 'Invalid filename' };
+      c[k] = String((a && a.content) || '');
+      store.set('chats', c);
+      const ms = store.get('chats-meta', {});
+      ms[k] = Date.now();
+      store.set('chats-meta', ms);
+      return { success: true };
+    },
+    'rename-saved-chat': (_e, a) => {
+      const c = chats();
+      const from = String((a && a.oldName) || '');
+      const rawTo = String((a && a.newName) || '').trim().replace(/[^a-zA-Z0-9._ -]/g, '').replace(/\s+/g, '-');
+      const to = rawTo.endsWith('.md') ? rawTo : `${rawTo}.md`;
+      if (!from || !rawTo || to === '__proto__' || to === 'constructor' || to === 'prototype') return { success: false, error: 'Invalid filename' };
+      if (!hasOwn(c, from)) return { success: false, error: 'Chat not found' };
+      if (from !== to && hasOwn(c, to)) return { success: false, error: `A chat named "${to}" already exists` };
+      if (from !== to) {
+        c[to] = c[from];
+        delete c[from];
+        store.set('chats', c);
+        const ms = store.get('chats-meta', {});
+        ms[to] = ms[from] || Date.now();
+        delete ms[from];
+        store.set('chats-meta', ms);
+      }
+      return { success: true, filename: to };
+    },
     'load-saved-chat': (_e, name) => { const c = chats(); return hasOwn(c, name) ? { success: true, content: c[name] } : { success: false, error: 'Chat not found' }; },
-    'delete-saved-chat': (_e, name) => { const c = chats(); if (hasOwn(c, name)) delete c[name]; store.set('chats', c); return { success: true }; },
+    'delete-saved-chat': (_e, name) => {
+      const c = chats();
+      if (hasOwn(c, name)) delete c[name];
+      store.set('chats', c);
+      const ms = store.get('chats-meta', {});
+      if (hasOwn(ms, name)) { delete ms[name]; store.set('chats-meta', ms); }
+      return { success: true };
+    },
     'get-chat-history': () => ({ success: true, content: '' }),
     'get-god-mode': () => ({ enabled: false }),
     'set-god-mode': () => ({ success: true, enabled: false }),

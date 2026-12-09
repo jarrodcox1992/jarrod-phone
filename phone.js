@@ -249,7 +249,7 @@
     };
     if (list) {
       new MutationObserver(syncTitle).observe(list, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
-      list.addEventListener('click', (e) => { if (!e.target.closest('button')) setTimeout(closeDrawer, 50); });
+      list.addEventListener('click', (e) => { if (!e.target.closest('button, input')) setTimeout(closeDrawer, 50); });
     }
     syncTitle();
     if (sidebar) sidebar.addEventListener('click', (e) => { if (e.target.closest('#btn-new-chat')) setTimeout(closeDrawer, 50); });

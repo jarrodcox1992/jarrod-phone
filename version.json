@@ -1,9 +1,10 @@
 {
-  "version": "12.6.1",
-  "cache": "jarrod-app-v19",
+  "version": "12.7.0",
+  "cache": "jarrod-app-v20",
   "updatedAt": "2026-12-09",
   "changes": [
-    "Settings now clearly displays DeepSeek-V4.1-Flash-1017 (1M, Vision + Thinking) and DeepSeek-V4-Pro-0813 (1M, Deep Reasoning) even after live API model scan",
-    "Auto-upgrades retired deepseek-chat/reasoner saved configs immediately on load and save"
+    "Saved Chats overhaul: newest-first sorting, smart human titles + previews, instant live search, inline rename, two-tap safe delete (no blocking prompts), auto-restore last chat on reload, and automatic corrupt/empty chat repair",
+    "Fixed Reset button bug that previously risked overwriting the previous saved chat",
+    "Replaced non-existent gemini-4-* model IDs with active Gemini 2.5/2.0 models and sped up mobile startup"
   ]
 }
