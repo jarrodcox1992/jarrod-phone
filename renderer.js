@@ -4038,6 +4038,12 @@ async function renderConfigForm() {
   // The model picked when you switch to an engine (each engine's fast, cheap model).
   const ENGINE_DEFAULT_MODEL = { deepseek: 'deepseek-flash', gemini: 'gemini-2.5-flash', openai: 'gpt-4o-mini' };
 
+  const DEEPSEEK_MODEL_LABELS = {
+    'deepseek-flash': 'deepseek-flash (DeepSeek-V4.1-Flash-1017 · 1M · Vision + Thinking)',
+    'deepseek-v4-pro': 'deepseek-v4-pro (DeepSeek-V4-Pro-0813 · 1M · Deep Reasoning)',
+  };
+  const LEGACY_DEEPSEEK_MODELS = new Set(['deepseek-chat', 'deepseek-reasoner', 'deepseek-v4-flash', 'deepseek-v4-flash-vision-exp']);
+
   let modelLoadSeq = 0;
   async function loadModelsForProvider(prov, apiKey, selectModel) {
     const seq = ++modelLoadSeq;
@@ -4045,6 +4051,9 @@ async function renderConfigForm() {
     const statusEl = document.getElementById('cfg-model-status');
     if (!modelSelect) return;
 
+    if (prov === 'deepseek' && LEGACY_DEEPSEEK_MODELS.has(selectModel)) {
+      selectModel = 'deepseek-flash';
+    }
     if (prov === 'auto') {
       modelSelect.innerHTML = '<option value="auto" selected>Picked for each message</option>';
       modelSelect.disabled = true;
@@ -4071,7 +4080,8 @@ async function renderConfigForm() {
     for (const m of liveModels) {
       if (!seen.has(m.id)) {
         seen.add(m.id);
-        merged.push({ id: m.id, name: m.name, source: 'live' });
+        const label = (prov === 'deepseek' && DEEPSEEK_MODEL_LABELS[m.id]) ? DEEPSEEK_MODEL_LABELS[m.id] : m.name;
+        merged.push({ id: m.id, name: label, source: 'live' });
       }
     }
     // A local Ollama model only works if it's installed, so once Ollama answers,
@@ -4080,7 +4090,8 @@ async function renderConfigForm() {
     for (const id of presets) {
       if (!seen.has(id)) {
         seen.add(id);
-        merged.push({ id, name: id, source: 'default' });
+        const label = (prov === 'deepseek' && DEEPSEEK_MODEL_LABELS[id]) ? DEEPSEEK_MODEL_LABELS[id] : id;
+        merged.push({ id, name: label, source: 'default' });
       }
     }
 
@@ -4095,7 +4106,7 @@ async function renderConfigForm() {
     merged.forEach(m => {
       const opt = document.createElement('option');
       opt.value = m.id;
-      opt.textContent = m.source === 'live' ? m.name : m.name;
+      opt.textContent = m.name;
       if (m.id === selectModel) opt.selected = true;
       modelSelect.appendChild(opt);
     });

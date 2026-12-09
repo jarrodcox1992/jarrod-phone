@@ -1,10 +1,9 @@
 {
-  "version": "12.6.0",
-  "cache": "jarrod-app-v18",
+  "version": "12.6.1",
+  "cache": "jarrod-app-v19",
   "updatedAt": "2026-12-09",
   "changes": [
-    "Upgraded to latest DeepSeek-V4.1-Flash (deepseek-flash, 1M context, native vision + thinking) and DeepSeek-V4-Pro",
-    "Added per-agent DeepSeek reasoning_effort (low/high/max), 16K output tokens, and automatic upgrade from retired deepseek-chat/reasoner",
-    "Expanded to 10 live specialist agents (Debugger, Coder, Architect, Reviewer, Security, DevOps, Mobile, UI Designer, Researcher, Assistant) with direct chat picker and live Neural Map"
+    "Settings now clearly displays DeepSeek-V4.1-Flash-1017 (1M, Vision + Thinking) and DeepSeek-V4-Pro-0813 (1M, Deep Reasoning) even after live API model scan",
+    "Auto-upgrades retired deepseek-chat/reasoner saved configs immediately on load and save"
   ]
 }
