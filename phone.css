@@ -94,11 +94,12 @@ body.phone .btn:focus-visible { outline: 2px solid var(--accent); outline-offset
 body.phone #tab-content-ai.active { padding: 0; overflow: hidden; display: flex; }
 body.phone .ai-layout { flex: 1 1 auto; min-height: 0; flex-direction: column !important; gap: 0 !important; position: relative; }
 body.phone .chat-main { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; background: none !important; border: 0 !important; }
-body.phone .chat-toolbar { display: flex; align-items: center; gap: var(--ph-2); padding: var(--ph-2) var(--ph-3); flex: none; border-bottom: 1px solid var(--border); }
+body.phone .chat-toolbar { display: flex; align-items: center; gap: var(--ph-2); padding: 6px var(--ph-3); flex: none; border-bottom: 1px solid var(--border); }
 body.phone .chat-toolbar #btn-load-history,
 body.phone .agent-default-banner { display: none !important; }
-/* The toolbar row stays only while the UI Builder has put a custom component in it. */
-body.phone .chat-toolbar:not(:has(#zone-ai-toolbar > .ui-component)) { display: none !important; }
+body.phone .chat-toolbar #ai-agent-select { height: 32px !important; font-size: 12px !important; padding: 0 10px !important; max-width: 190px !important; border-radius: var(--ph-r-sm); }
+/* The toolbar row stays when the agent picker or a UI Builder component is present. */
+body.phone .chat-toolbar:not(:has(#ai-agent-select, #zone-ai-toolbar > .ui-component)) { display: none !important; }
 body.phone .ai-image-preview {
   display: flex; flex-wrap: nowrap; overflow-x: auto; gap: var(--ph-2);
   padding: 0 var(--ph-3) var(--ph-2); margin: 0; max-height: 76px; flex: none;

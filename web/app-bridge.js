@@ -28,12 +28,33 @@
   // ── DeepSeek, called straight from the phone ───────────────────────────────
   // The key is kept only in this browser's storage and is sent only to DeepSeek
   // (the page's Content-Security-Policy allows no other host).
-  const APP_VERSION = '12.5.0';
-  const APP_CACHE = 'jarrod-app-v17';
+  const APP_VERSION = '12.6.0';
+  const APP_CACHE = 'jarrod-app-v18';
 
   const DEEPSEEK_URL = 'https://api.deepseek.com/chat/completions';
-  const DEFAULT_MODEL = 'deepseek-v4-pro';
-  const aiSettings = () => store.get('deepseek', { key: '', model: DEFAULT_MODEL });
+  const DEFAULT_MODEL = 'deepseek-flash';
+  const LEGACY_DEEPSEEK = new Set(['deepseek-chat', 'deepseek-reasoner', 'deepseek-v4-flash', 'deepseek-v4-flash-vision-exp']);
+  const normalizeModel = (m) => {
+    const clean = typeof m === 'string' ? m.trim() : '';
+    if (!clean || LEGACY_DEEPSEEK.has(clean)) return DEFAULT_MODEL;
+    return clean;
+  };
+  const PHONE_AGENTS = {
+    debugger:   { label: 'Debugger',    effort: 'max',  focus: 'Find the root cause first, inspect exact errors, and give a crisp verified fix.' },
+    security:   { label: 'Security',    effort: 'max',  focus: 'Audit auth, tokens, permissions, and exposure; rank findings by impact with exact fixes.' },
+    reviewer:   { label: 'Reviewer',    effort: 'max',  focus: 'Perform a rigorous staff-engineer review focused on bugs, edge cases, and security first.' },
+    architect:  { label: 'Architect',   effort: 'max',  focus: 'Reason from first principles, lay out trade-offs clearly, and recommend the cleanest architecture.' },
+    devops:     { label: 'DevOps',      effort: 'high', focus: 'Focus on servers, Tailscale, Docker, CI/CD, systemd, and safe idempotent ops steps.' },
+    mobile:     { label: 'Mobile',      effort: 'high', focus: 'Focus on Android, Termux, ADB, phone workflows, and mobile PWA ergonomics.' },
+    ui:         { label: 'UI Designer', effort: 'high', focus: 'Craft clean, responsive mobile-first UI/UX, CSS, and themes.' },
+    researcher: { label: 'Researcher',  effort: 'high', focus: 'Be precise, structured, and high-signal; never invent facts.' },
+    coder:      { label: 'Coder',       effort: 'high', focus: 'Write clean, complete, production-grade code with edge cases handled.' },
+    assistant:  { label: 'Assistant',   effort: 'low',  focus: 'Be razor-sharp, natural, and concise.' },
+  };
+  const aiSettings = () => {
+    const raw = store.get('deepseek', { key: '', model: DEFAULT_MODEL });
+    return { key: raw.key || '', model: normalizeModel(raw.model) };
+  };
   const aiStatus = () => {
     const s = aiSettings();
     return s.key
@@ -46,7 +67,7 @@
     setAiSettings(next) {
       const cur = aiSettings();
       const key = typeof next.key === 'string' ? next.key.trim() : cur.key;
-      const model = (typeof next.model === 'string' && next.model.trim()) || cur.model || DEFAULT_MODEL;
+      const model = normalizeModel((typeof next.model === 'string' && next.model.trim()) || cur.model);
       store.set('deepseek', { key, model });
       emit('status-update', { aiEngineActive: true, aiReady: aiStatus() });
       return aiStatus();
@@ -55,7 +76,7 @@
       const r = await fetch(DEEPSEEK_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-        body: JSON.stringify({ model: model || DEFAULT_MODEL, messages: [{ role: 'user', content: 'Reply with OK.' }], max_tokens: 5, stream: false }),
+        body: JSON.stringify({ model: normalizeModel(model), messages: [{ role: 'user', content: 'Reply with OK.' }], max_tokens: 5, stream: false }),
       });
       if (r.ok) return { ok: true };
       let detail = '';
@@ -74,7 +95,7 @@
   }
 
   async function aiChat(_e, payload) {
-    const { prompt = '', history = [], sysPrompt = '', contextImages = [] } = payload || {};
+    const { prompt = '', history = [], sysPrompt = '', contextImages = [], agent: requestedAgent = 'auto' } = payload || {};
     const { key, model } = aiSettings();
     if (!key) {
       setTimeout(() => emit('ai-chunk', { type: 'done', error: 'Add your DeepSeek API key in Settings first.' }));
@@ -84,18 +105,36 @@
     const controller = new AbortController();
     aiController = controller;
 
+    const agentId = (typeof requestedAgent === 'string' && PHONE_AGENTS[requestedAgent]) ? requestedAgent : 'assistant';
+    const agentMeta = PHONE_AGENTS[agentId];
+    const agentBlock = `\n\n[AGENT]\nFor this message you are Jarrod's ${agentMeta.label}. ${agentMeta.focus}\n[/AGENT]`;
     const note = '\n\n[PHONE APP] You are running in a phone app with no access to files, a terminal, Git or builds. ' +
       'Interface tags such as [THEME], [PULSE], [TOAST], [SWITCH_TAB], [CSS] and [NOTIFY] still work; do not use [RUN_CMD], [WRITE_FILE], [DEPLOY], [TEST] or other tags that need a computer.';
-    const messages = [{ role: 'system', content: (sysPrompt || 'You are Jarrod, a helpful developer assistant.') + note }];
+    const messages = [{ role: 'system', content: (sysPrompt || 'You are Jarrod, a helpful developer assistant.') + agentBlock + note }];
     for (const h of history) {
       const content = String(h.text ?? h.content ?? '');
       if (content) messages.push({ role: h.role === 'user' ? 'user' : 'assistant', content });
     }
-    messages.push({ role: 'user', content: String(prompt) });
-    if (Array.isArray(contextImages) && contextImages.length) log("DeepSeek can't read images, so the attached image was left out.", 'warning');
+    const photos = Array.isArray(contextImages) ? contextImages.filter((i) => i && i.type !== 'video' && typeof i.data === 'string') : [];
+    const hasVideo = Array.isArray(contextImages) && contextImages.some((i) => i && i.type === 'video');
+    if (hasVideo) log('DeepSeek cannot watch videos yet, so the attached video was left out.', 'warning');
+    if (photos.length) {
+      const parts = [{ type: 'text', text: String(prompt) }];
+      for (const img of photos) {
+        parts.push({ type: 'image_url', image_url: { url: `data:${img.mimeType || 'image/jpeg'};base64,${img.data}` } });
+      }
+      messages.push({ role: 'user', content: parts });
+    } else {
+      messages.push({ role: 'user', content: String(prompt) });
+    }
 
     setTimeout(async () => {
-      const usedModel = model || DEFAULT_MODEL;
+      let usedModel = normalizeModel(model);
+      if (photos.length && usedModel === 'deepseek-v4-pro') {
+        log('DeepSeek-V4-Pro is text-only, so DeepSeek-V4.1-Flash (deepseek-flash) reads this image.', 'system');
+        usedModel = 'deepseek-flash';
+      }
+      emit('ai-chunk', { type: 'agent', agent: agentId, label: agentMeta.label, effort: agentMeta.effort });
       emit('ai-chunk', { type: 'model', model: `deepseek/${usedModel}` });
       let full = '';
       try {
@@ -103,7 +142,7 @@
           method: 'POST',
           signal: controller.signal,
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-          body: JSON.stringify({ model: usedModel, messages, max_tokens: 8192, stream: true }),
+          body: JSON.stringify({ model: usedModel, messages, max_tokens: 16384, reasoning_effort: agentMeta.effort, stream: true }),
         });
         if (!res.ok || !res.body) {
           let detail = '';

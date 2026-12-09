@@ -1685,6 +1685,11 @@ async function submitPrompt(opts = {}) {
       }
       // The agent main.js picked for this message, shown after the sender's name.
       if (chunk.type === 'agent') {
+        if (chunk.agent) {
+          _activeNeuralId = chunk.agent;
+          const neuralTab = getEl('tab-content-neural');
+          if (neuralTab && neuralTab.classList.contains('active')) renderNeuralMap();
+        }
         const lab = botBubble.querySelector('.sender-label');
         if (lab) {
           if (!lab.dataset.base) lab.dataset.base = lab.textContent;
@@ -1808,11 +1813,12 @@ async function submitPrompt(opts = {}) {
     });
 
     const activeSystemPrompt = window.uiManager ? window.uiManager.getEvolvedPrompt('jarrod', agent.systemPrompt) : agent.systemPrompt;
+    const selectedAgent = getEl('ai-agent-select')?.value || 'auto';
     // A follow-up carries the pictures its actions returned and leaves your attachments alone.
     if (opts.followUp) {
-      await window.ElectronAgent.askAI(text, aiHistory.slice(-AI_HISTORY_SEND_LIMIT), activeSystemPrompt, opts.images || []);
+      await window.ElectronAgent.askAI(text, aiHistory.slice(-AI_HISTORY_SEND_LIMIT), activeSystemPrompt, opts.images || [], selectedAgent);
     } else {
-      await window.ElectronAgent.askAI(text, aiHistory.slice(-AI_HISTORY_SEND_LIMIT), activeSystemPrompt, sentMedia);
+      await window.ElectronAgent.askAI(text, aiHistory.slice(-AI_HISTORY_SEND_LIMIT), activeSystemPrompt, sentMedia, selectedAgent);
       attachedImages = attachedImages.filter((it) => !sentMedia.includes(it));
       renderImagePreview();
     }
@@ -3875,8 +3881,8 @@ async function renderConfigForm() {
                 <option value="claude-3-haiku-20240307" ${model === 'claude-3-haiku-20240307' ? 'selected' : ''}>claude-3-haiku</option>
               </optgroup>
               <optgroup label="DEEPSEEK">
-                <option value="deepseek-flash" ${model === 'deepseek-flash' ? 'selected' : ''}>deepseek-flash</option>
-                <option value="deepseek-v4-pro" ${model === 'deepseek-v4-pro' ? 'selected' : ''}>deepseek-v4-pro</option>
+                <option value="deepseek-flash" ${model === 'deepseek-flash' ? 'selected' : ''}>deepseek-flash (DeepSeek-V4.1-Flash · 1M · Vision + Thinking)</option>
+                <option value="deepseek-v4-pro" ${model === 'deepseek-v4-pro' ? 'selected' : ''}>deepseek-v4-pro (DeepSeek-V4-Pro · 1M · Deep Reasoning)</option>
               </optgroup>
               <optgroup label="MISTRAL">
                 <option value="mistral-large-latest" ${model === 'mistral-large-latest' ? 'selected' : ''}>mistral-large</option>
@@ -4606,39 +4612,38 @@ function initUIBuilder() {
   }
 }
 
-// ─── v12.0 NEURAL MAP ENGINE ──────────────────────────────────────────────────
-// Node positions match the reference diagram exactly (SVG viewBox 0 0 800 480)
+// ─── v12.6 LIVE NEURAL MAP ENGINE ─────────────────────────────────────────────
+// Unified with auto-route.js specialist agents (SVG viewBox 0 0 800 480)
 const NEURAL_AGENTS = [
-  // Center — MASTER (cyan)
-  { id: 'master',          label: 'MASTER',      emoji: '🛰️',  color: '#00f2fe', x: 400, y: 220 },
-  // Top row
-  { id: 'antigravity',     label: 'ANTIGRAVITY', emoji: '🛸',  color: '#39ff14', x: 190, y: 100 },
-  { id: 'jarrod',          label: 'JARROD',      emoji: '🤖',  color: '#9d50bb', x: 620, y: 100 },
-  // Mid row
-  { id: 'architect',       label: 'ARCHITECT',   emoji: '🏗️',  color: '#b967ff', x: 80,  y: 260 },
-  { id: 'debugger',        label: 'DEBUG',       emoji: '🔍',  color: '#ffd700', x: 270, y: 320 },
-  { id: 'reviewer',        label: 'REVIEWER',    emoji: '👁️',  color: '#ff00cc', x: 530, y: 320 },
-  { id: 'devops',          label: 'DEVOPS',      emoji: '⚙️',  color: '#39ff14', x: 720, y: 260 },
-  // Bottom row
-  { id: 'neural-architect',label: 'NEURAL',      emoji: '🧬',  color: '#b967ff', x: 175, y: 400 },
-  { id: 'cloud-ops',       label: 'CLOUD OPS',   emoji: '🌐',  color: '#00c9ff', x: 620, y: 400 },
+  // Center — AUTO ROUTER / MASTER HUB (cyan)
+  { id: 'auto',       label: 'AUTO HUB',   emoji: '⚡',  color: '#00f2fe', x: 400, y: 230 },
+  // Top arc
+  { id: 'coder',      label: 'CODER',      emoji: '💻',  color: '#39ff14', x: 220, y: 88 },
+  { id: 'architect',  label: 'ARCHITECT',  emoji: '🏗️',  color: '#b967ff', x: 400, y: 68 },
+  { id: 'researcher', label: 'RESEARCH',   emoji: '🌐',  color: '#00c9ff', x: 580, y: 88 },
+  // Mid wings
+  { id: 'debugger',   label: 'DEBUGGER',   emoji: '🔍',  color: '#ffd700', x: 105, y: 225 },
+  { id: 'security',   label: 'SECURITY',   emoji: '🛡️',  color: '#ff4d6d', x: 255, y: 315 },
+  { id: 'reviewer',   label: 'REVIEWER',   emoji: '👁️',  color: '#ff00cc', x: 545, y: 315 },
+  { id: 'devops',     label: 'DEVOPS',     emoji: '⚙️',  color: '#39ff14', x: 695, y: 225 },
+  // Bottom arc
+  { id: 'mobile',     label: 'MOBILE',     emoji: '📱',  color: '#00f2fe', x: 185, y: 405 },
+  { id: 'ui',         label: 'UI DESIGN',  emoji: '🎨',  color: '#ff8c42', x: 400, y: 410 },
+  { id: 'assistant',  label: 'ASSISTANT',  emoji: '🤖',  color: '#9d50bb', x: 615, y: 405 },
 ];
 
-// Edges matching the reference image exactly
 const NEURAL_EDGES = [
-  // Master spokes (all solid cyan-ish dashes)
-  ['master','antigravity'], ['master','jarrod'],
-  ['master','architect'],   ['master','debugger'],
-  ['master','reviewer'],    ['master','devops'],
-  ['master','neural-architect'], ['master','cloud-ops'],
-  // Cross-links (colored by source node)
-  ['antigravity','architect'],   // green dashed
-  ['jarrod','reviewer'],         // purple dashed
-  ['architect','neural-architect'], // purple dashed
-  ['devops','cloud-ops'],        // green dashed
+  // Auto Hub spokes to every live specialist
+  ['auto', 'coder'],      ['auto', 'architect'], ['auto', 'researcher'],
+  ['auto', 'debugger'],   ['auto', 'security'],  ['auto', 'reviewer'],
+  ['auto', 'devops'],     ['auto', 'mobile'],    ['auto', 'ui'],
+  ['auto', 'assistant'],
+  // Cross-links between collaborating specialists
+  ['coder', 'debugger'],  ['coder', 'reviewer'], ['architect', 'security'],
+  ['devops', 'mobile'],   ['ui', 'mobile'],      ['researcher', 'architect'],
 ];
 
-let _activeNeuralId = 'master';
+let _activeNeuralId = 'auto';
 
 function renderNeuralMap() {
   const edgesG = getEl('neural-edges');
@@ -4693,15 +4698,22 @@ function renderNeuralMap() {
 
     g.onclick = () => {
       _activeNeuralId = agent.id;
+      const select = getEl('ai-agent-select');
+      if (select && [...select.options].some((o) => o.value === agent.id)) {
+        select.value = agent.id;
+      }
       const aiTab = document.querySelector('.tab[data-tab="ai"]');
       if (aiTab) aiTab.click();
-      window.uiManager?.showToast(`⚡ ${agent.label} ACTIVATED`, 'info', 2000);
+      window.uiManager?.showToast(
+        agent.id === 'auto' ? '⚡ AUTO AGENT ROUTER ACTIVE' : `${agent.emoji} ${agent.label} AGENT PINNED`,
+        'info', 2200
+      );
       // Re-render to update active highlight
       renderNeuralMap();
     };
 
     const isActive = agent.id === _activeNeuralId;
-    const r = agent.id === 'master' ? 30 : 24;
+    const r = agent.id === 'auto' ? 30 : 24;
 
     // Outer glow ring (active only)
     if (isActive) {

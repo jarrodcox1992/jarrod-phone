@@ -1,10 +1,10 @@
 {
-  "version": "12.5.0",
-  "cache": "jarrod-app-v17",
+  "version": "12.6.0",
+  "cache": "jarrod-app-v18",
   "updatedAt": "2026-12-09",
   "changes": [
-    "Fixed Android Chrome UI freeze caused by visualViewport scroll reflow loop in phone.js",
-    "Added 60s header / 45s chunk stall timeouts to Gemini, DeepSeek, and OpenAI streaming in main.js",
-    "Reset mid-stream UI stall watchdog on every chunk and guaranteed aiBusy resets in renderer.js"
+    "Upgraded to latest DeepSeek-V4.1-Flash (deepseek-flash, 1M context, native vision + thinking) and DeepSeek-V4-Pro",
+    "Added per-agent DeepSeek reasoning_effort (low/high/max), 16K output tokens, and automatic upgrade from retired deepseek-chat/reasoner",
+    "Expanded to 10 live specialist agents (Debugger, Coder, Architect, Reviewer, Security, DevOps, Mobile, UI Designer, Researcher, Assistant) with direct chat picker and live Neural Map"
   ]
 }

@@ -89,7 +89,7 @@ contextBridge.exposeInMainWorld('ElectronAgent', {
   readImageFile: (p) => ipcRenderer.invoke('read-image-file', p),
   listScreenshots: () => ipcRenderer.invoke('list-screenshots'),
   aiReadFile: (p) => ipcRenderer.invoke('ai-read-file', p),
-  askAI: (prompt, history, sysPrompt, contextImages) => ipcRenderer.invoke('ai-chat-prompt', { prompt, history, sysPrompt, contextImages }),
+  askAI: (prompt, history, sysPrompt, contextImages, agent) => ipcRenderer.invoke('ai-chat-prompt', { prompt, history, sysPrompt, contextImages, agent }),
   cancelAi: () => ipcRenderer.send('cancel-ai-request'),
   onAiChunk: (callback) => {
     const subscription = (_event, data) => callback(data);

@@ -834,9 +834,9 @@
     const modelLabel = document.createElement('label'); modelLabel.htmlFor = 'ds-model'; modelLabel.textContent = 'Model';
     const model = document.createElement('input');
     model.id = 'ds-model'; model.setAttribute('list', 'ds-models'); model.autocomplete = 'off'; model.spellcheck = false;
-    model.value = cur.model || 'deepseek-v4-pro';
+    model.value = cur.model || 'deepseek-flash';
     const list = document.createElement('datalist'); list.id = 'ds-models';
-    for (const m of ['deepseek-v4-pro', 'deepseek-flash']) { const o = document.createElement('option'); o.value = m; list.appendChild(o); }
+    for (const m of ['deepseek-flash', 'deepseek-v4-pro']) { const o = document.createElement('option'); o.value = m; list.appendChild(o); }
 
     const actions = document.createElement('div'); actions.className = 'phone-ai-row';
     const save = document.createElement('button'); save.type = 'button'; save.className = 'phone-primary'; save.textContent = 'Save and test';

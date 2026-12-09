@@ -338,6 +338,19 @@
               <!-- Chat Main -->
               <div class="chat-main">
                 <div class="chat-toolbar">
+                  <select id="ai-agent-select" class="cyber-select" aria-label="Active Agent" title="Choose a specialist agent or leave on Auto" style="height:28px;font-size:11px;padding:2px 8px;max-width:170px;">
+                    <option value="auto" selected>⚡ Auto Agent</option>
+                    <option value="debugger">🔍 Debugger</option>
+                    <option value="coder">💻 Coder</option>
+                    <option value="architect">🏗️ Architect</option>
+                    <option value="reviewer">👁️ Reviewer</option>
+                    <option value="security">🛡️ Security</option>
+                    <option value="devops">⚙️ DevOps</option>
+                    <option value="mobile">📱 Mobile</option>
+                    <option value="ui">🎨 UI Designer</option>
+                    <option value="researcher">🌐 Researcher</option>
+                    <option value="assistant">🤖 Assistant</option>
+                  </select>
                   <div class="ui-zone" id="zone-ai-toolbar"></div>
                   <button id="btn-load-history" class="btn btn-ghost btn-sm">📜 LOAD HISTORY</button>
                 </div>
