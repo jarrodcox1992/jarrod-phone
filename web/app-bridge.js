@@ -28,8 +28,8 @@
   // ── DeepSeek, called straight from the phone ───────────────────────────────
   // The key is kept only in this browser's storage and is sent only to DeepSeek
   // (the page's Content-Security-Policy allows no other host).
-  const APP_VERSION = '12.8.0';
-  const APP_CACHE = 'jarrod-app-v21';
+  const APP_VERSION = '12.9.0';
+  const APP_CACHE = 'jarrod-app-v22';
 
   const DEEPSEEK_URL = 'https://api.deepseek.com/chat/completions';
   const DEFAULT_MODEL = 'deepseek-flash';
@@ -40,16 +40,16 @@
     return clean;
   };
   const PHONE_AGENTS = {
-    debugger:   { label: 'Debugger',    effort: 'max',  focus: 'Find the root cause first, inspect exact errors, and give a crisp verified fix.' },
-    security:   { label: 'Security',    effort: 'max',  focus: 'Audit auth, tokens, permissions, and exposure; rank findings by impact with exact fixes.' },
-    reviewer:   { label: 'Reviewer',    effort: 'max',  focus: 'Perform a rigorous staff-engineer review focused on bugs, edge cases, and security first.' },
-    architect:  { label: 'Architect',   effort: 'max',  focus: 'Reason from first principles, lay out trade-offs clearly, and recommend the cleanest architecture.' },
-    devops:     { label: 'DevOps',      effort: 'high', focus: 'Focus on servers, Tailscale, Docker, CI/CD, systemd, and safe idempotent ops steps.' },
-    mobile:     { label: 'Mobile',      effort: 'high', focus: 'Focus on Android, Termux, ADB, phone workflows, and mobile PWA ergonomics.' },
-    ui:         { label: 'UI Designer', effort: 'high', focus: 'Craft clean, responsive mobile-first UI/UX, CSS, and themes.' },
-    researcher: { label: 'Researcher',  effort: 'high', focus: 'Be precise, structured, and high-signal; never invent facts.' },
-    coder:      { label: 'Coder',       effort: 'high', focus: 'Write clean, complete, production-grade code with edge cases handled.' },
-    assistant:  { label: 'Assistant',   effort: 'low',  focus: 'Be razor-sharp, natural, and concise.' },
+    debugger:   { label: 'Debugger',    effort: 'max',  focus: 'Find the exact root cause first, cite exact errors/lines, and give a crisp verified fix.' },
+    security:   { label: 'Security',    effort: 'max',  focus: 'Audit auth, tokens, permissions, and exposure; rank by exploitability (P0/P1/P2) with exact fixes.' },
+    reviewer:   { label: 'Reviewer',    effort: 'max',  focus: 'Perform a staff-engineer review focused on concrete bugs, edge cases, and security first, citing exact files/lines.' },
+    architect:  { label: 'Architect',   effort: 'max',  focus: 'Reason from first principles, compare concrete trade-offs, recommend one option decisively, and give exact steps.' },
+    devops:     { label: 'DevOps',      effort: 'high', focus: 'Focus on servers, Tailscale, Docker, CI/CD, systemd, and safe idempotent commands with verification.' },
+    mobile:     { label: 'Mobile',      effort: 'high', focus: 'Focus on Android, Termux, ~/bin/phone-adb, phone workflows, and mobile PWA ergonomics with exact commands.' },
+    ui:         { label: 'UI Designer', effort: 'high', focus: 'Craft clean, responsive mobile-first UI/UX with exact CSS selectors, properties, and breakpoints.' },
+    researcher: { label: 'Researcher',  effort: 'high', focus: 'Be precise, structured, and evidence-based; cite exact dates/numbers/sources and never invent facts.' },
+    coder:      { label: 'Coder',       effort: 'high', focus: 'Write clean, complete, production-grade code with edge cases handled and exact verification commands.' },
+    assistant:  { label: 'Assistant',   effort: 'high', focus: 'Be razor-sharp, specific, and direct — lead with the concrete answer, zero fluff.' },
   };
   const aiSettings = () => {
     const raw = store.get('deepseek', { key: '', model: DEFAULT_MODEL });
