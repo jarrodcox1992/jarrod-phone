@@ -1,0 +1,10 @@
+{
+  "version": "12.0.0",
+  "cache": "jarrod-app-v12",
+  "updatedAt": "2026-12-09",
+  "changes": [
+    "In-app Check for Updates and Update Now (downloads the latest PWA build and refreshes the offline cache)",
+    "AI intelligence upgrade: removed 40-word cap, first-principles reasoning, and reasoning_content support",
+    "Phone UI and PWA fixes: viewport keyboard sizing, polish.css order, media preview, theme picker, and app-bridge"
+  ]
+}

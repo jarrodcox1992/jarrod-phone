@@ -28,8 +28,11 @@
   // ── DeepSeek, called straight from the phone ───────────────────────────────
   // The key is kept only in this browser's storage and is sent only to DeepSeek
   // (the page's Content-Security-Policy allows no other host).
+  const APP_VERSION = '12.0.0';
+  const APP_CACHE = 'jarrod-app-v12';
+
   const DEEPSEEK_URL = 'https://api.deepseek.com/chat/completions';
-  const DEFAULT_MODEL = 'deepseek-flash';
+  const DEFAULT_MODEL = 'deepseek-v4-pro';
   const aiSettings = () => store.get('deepseek', { key: '', model: DEFAULT_MODEL });
   const aiStatus = () => {
     const s = aiSettings();
@@ -38,6 +41,7 @@
       : { state: 'not_configured', provider: 'deepseek', model: s.model || DEFAULT_MODEL, reason: 'Add your DeepSeek API key in Settings.' };
   };
   window.JarrodApp = {
+    getAppVersion: () => ({ version: APP_VERSION, cache: APP_CACHE }),
     getAiSettings: () => ({ ...aiSettings() }),
     setAiSettings(next) {
       const cur = aiSettings();
@@ -99,7 +103,7 @@
           method: 'POST',
           signal: controller.signal,
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-          body: JSON.stringify({ model: usedModel, messages, stream: true }),
+          body: JSON.stringify({ model: usedModel, messages, max_tokens: 8192, stream: true }),
         });
         if (!res.ok || !res.body) {
           let detail = '';
@@ -109,24 +113,35 @@
         const reader = res.body.getReader();
         const dec = new TextDecoder();
         let buf = '';
+        let lastThinking = 0;
+        const consume = (rawLine) => {
+          const line = rawLine.trim();
+          if (!line.startsWith('data:')) return;
+          const data = line.slice(5).trim();
+          if (data === '[DONE]') return;
+          try {
+            const j = JSON.parse(data);
+            const d = j.choices && j.choices[0] && j.choices[0].delta;
+            if (d && d.reasoning_content && Date.now() - lastThinking > 600) {
+              lastThinking = Date.now();
+              emit('ai-chunk', { type: 'thinking' });
+            }
+            const delta = d && d.content;
+            if (delta) { full += delta; emit('ai-chunk', { type: 'text', text: delta }); }
+          } catch (e) { /* partial line */ }
+        };
         for (;;) {
           const { value, done } = await reader.read();
           if (done) break;
           buf += dec.decode(value, { stream: true });
           let nl;
           while ((nl = buf.indexOf('\n')) >= 0) {
-            const line = buf.slice(0, nl).trim();
+            consume(buf.slice(0, nl));
             buf = buf.slice(nl + 1);
-            if (!line.startsWith('data:')) continue;
-            const data = line.slice(5).trim();
-            if (data === '[DONE]') continue;
-            try {
-              const j = JSON.parse(data);
-              const delta = j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content;
-              if (delta) { full += delta; emit('ai-chunk', { type: 'text', text: delta }); }
-            } catch (e) { /* partial line */ }
           }
         }
+        buf += dec.decode();
+        if (buf.trim()) buf.split('\n').forEach(consume);
         emit('ai-chunk', { type: 'done', fullText: full });
         const ctx = userContext();
         ctx.totalInteractions = (ctx.totalInteractions || 0) + 1;
@@ -159,7 +174,8 @@
       createdAt: new Date().toISOString(), apiKeys: {},
     });
   }
-  const chats = () => store.get('chats', {});
+  const chats = () => Object.assign(Object.create(null), store.get('chats', {}) || {});
+  const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const startedAt = Date.now();
 
   const handlers = {
@@ -170,10 +186,23 @@
     'load-ui-state': () => ({ content: store.get('ui-state', '') }),
     'save-ui-state': (_e, content) => { store.set('ui-state', typeof content === 'string' ? content : (content && content.content) || ''); return { success: true }; },
     'list-saved-chats': () => ({ success: true, files: Object.keys(chats()).sort().reverse() }),
-    'save-saved-chat': (_e, a) => { const c = chats(); c[String((a && a.filename) || 'chat.md')] = String((a && a.content) || ''); store.set('chats', c); return { success: true }; },
-    'load-saved-chat': (_e, name) => { const c = chats(); return name in c ? { success: true, content: c[name] } : { success: false, error: 'Chat not found' }; },
-    'delete-saved-chat': (_e, name) => { const c = chats(); delete c[name]; store.set('chats', c); return { success: true }; },
-    'get-chat-history': () => ({ success: true, history: [] }),
+    'save-saved-chat': (_e, a) => { const c = chats(); const k = String((a && a.filename) || 'chat.md'); if (k === '__proto__' || k === 'constructor' || k === 'prototype') return { success: false, error: 'Invalid filename' }; c[k] = String((a && a.content) || ''); store.set('chats', c); return { success: true }; },
+    'load-saved-chat': (_e, name) => { const c = chats(); return hasOwn(c, name) ? { success: true, content: c[name] } : { success: false, error: 'Chat not found' }; },
+    'delete-saved-chat': (_e, name) => { const c = chats(); if (hasOwn(c, name)) delete c[name]; store.set('chats', c); return { success: true }; },
+    'get-chat-history': () => ({ success: true, content: '' }),
+    'get-god-mode': () => ({ enabled: false }),
+    'set-god-mode': () => ({ success: true, enabled: false }),
+    'cancel-all-schedules': () => ({ success: true, cancelled: 0 }),
+    'set-provider': (_e, a) => {
+      const model = (a && a.model) || aiSettings().model || DEFAULT_MODEL;
+      window.JarrodApp.setAiSettings({ model });
+      return { success: true, provider: 'deepseek', model, hasKey: !!aiSettings().key };
+    },
+    'update-config': (_e, patch) => {
+      if (patch && patch.aiModel) window.JarrodApp.setAiSettings({ model: patch.aiModel });
+      return { success: true, applied: Object.keys(patch || {}), provider: 'deepseek', model: aiSettings().model };
+    },
+    'notify-device': () => false,
     'portal-load': () => ({ ok: true, state: store.get('portal', { config: CONFIG }) }),
     'portal-save': (_e, state) => { store.set('portal', state || {}); return { ok: true }; },
     'git-get-status': () => ({ isGit: false }),
@@ -183,7 +212,7 @@
       return { cpu: 0, memTotal: 0, memFree: 0, memUsedPercent: 0, pid: '—', memRSS: used, platform: 'phone', node: 'browser', uptime: (Date.now() - startedAt) / 3600000 };
     },
     'check-system-diagnostics': () => ({
-      'Claude AI': { active: true, version: 'connected' },
+      'DeepSeek AI': { active: !!aiSettings().key, version: aiSettings().key ? aiSettings().model : 'add API key in Settings' },
       'Files & terminal': { active: false, version: 'Mac only' },
       'Git': { active: false, version: 'Mac only' },
     }),
@@ -192,10 +221,103 @@
     'list-workspace-files': () => ({ success: true, files: [] }),
     'get-package-scripts': () => ({ success: true, scripts: {} }),
     'save-config': (_e, cfg) => { Object.assign(CONFIG, cfg || {}, { aiProvider: 'deepseek', aiModel: aiSettings().model, aiApiKey: 'ENV_ACTIVE_KEY' }); sendWorkspace(); return { success: true }; },
-    'confirm-ai-action': (_e, a) => { const kind = a && a.kind; log(`${kind || 'That action'}: ${NEEDS_MAC}`, 'warning'); return false; },
+    'confirm-ai-action': (_e, a) => {
+      const kind = a && a.kind;
+      if (kind === 'style') return window.confirm('Apply AI CSS styles to this interface?');
+      log(`${kind || 'That action'}: ${NEEDS_MAC}`, 'warning');
+      return false;
+    },
     'fetch-feed': () => ({ success: false, items: [], error: NEEDS_MAC }),
     'fetch-stocks': () => ({ success: false, data: [], error: NEEDS_MAC }),
-    'check-for-update': () => ({ available: false }),
+    'check-for-update': async () => {
+      let swWaiting = false;
+      try {
+        if ('serviceWorker' in navigator && typeof navigator.serviceWorker.getRegistration === 'function') {
+          const reg = await navigator.serviceWorker.getRegistration();
+          if (reg) {
+            await reg.update().catch(() => {});
+            swWaiting = Boolean(reg.waiting || reg.installing);
+          }
+        }
+      } catch (e) { /* keep going with version.json */ }
+      try {
+        const res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) {
+          return { status: 'error', current: APP_VERSION, message: `Update check failed (HTTP ${res.status}).` };
+        }
+        const remote = await res.json();
+        const remoteVer = (remote && remote.version) || APP_VERSION;
+        const remoteCache = (remote && remote.cache) || '';
+        const hasNewer = Boolean(
+          (remoteCache && remoteCache !== APP_CACHE) ||
+          (remoteVer && remoteVer !== APP_VERSION) ||
+          swWaiting
+        );
+        if (hasNewer) {
+          return {
+            status: 'available',
+            available: true,
+            current: APP_VERSION,
+            latest: remoteVer,
+            cache: remoteCache || APP_CACHE,
+            message: `Update available: v${remoteVer} (${remoteCache || 'new build'}). Tap UPDATE NOW to download and reload.`,
+            changes: Array.isArray(remote && remote.changes) ? remote.changes : [],
+          };
+        }
+        return {
+          status: 'up-to-date',
+          available: false,
+          current: APP_VERSION,
+          latest: remoteVer,
+          cache: remoteCache || APP_CACHE,
+          message: `Jarrod Phone App is up to date (v${APP_VERSION}, ${APP_CACHE}).`,
+          changes: [],
+        };
+      } catch (e) {
+        return {
+          status: 'error',
+          current: APP_VERSION,
+          message: 'Could not reach GitHub Pages to check for updates. Check your internet connection.',
+        };
+      }
+    },
+    'apply-update': async () => {
+      let remoteVer = APP_VERSION;
+      try {
+        const res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) {
+          return { ok: false, status: 'error', message: `Could not download update (HTTP ${res.status}).` };
+        }
+        const remote = await res.json().catch(() => ({}));
+        if (remote && remote.version) remoteVer = remote.version;
+      } catch (e) {
+        return { ok: false, status: 'error', message: 'Could not download update — check your internet connection and try again.' };
+      }
+      try {
+        if ('serviceWorker' in navigator && typeof navigator.serviceWorker.getRegistration === 'function') {
+          const reg = await navigator.serviceWorker.getRegistration();
+          if (reg) {
+            await reg.update().catch(() => {});
+            if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+          }
+        }
+        if (typeof caches !== 'undefined' && typeof caches.keys === 'function') {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+      } catch (e) {
+        return { ok: false, status: 'error', message: `Update download failed: ${(e && e.message) || 'storage error'}` };
+      }
+      return {
+        ok: true,
+        status: 'updated',
+        restart: false,
+        reload: true,
+        from: APP_VERSION,
+        to: remoteVer,
+        message: `Downloaded latest version (v${remoteVer}). Reloading app…`,
+      };
+    },
   };
 
   // Everything that needs the Mac's files, shell or network.
@@ -208,7 +330,7 @@
     },
     send(channel, ...args) {
       if (channel === 'cancel-ai-request') { if (aiController) aiController.abort(); return; }
-      if (channel === 'start-watcher' || channel === 'stop-watcher' || channel === 'log-to-file' || channel === 'report-user-activity' || channel === 'portal-sync' || channel === 'renderer-error' || channel === 'inject-style') return;
+      if (channel === 'start-watcher' || channel === 'stop-watcher' || channel === 'auto-start-project-app' || channel === 'log-to-file' || channel === 'report-user-activity' || channel === 'portal-sync' || channel === 'renderer-error' || channel === 'inject-style') return;
       if (channel === 'start-ai-engine') { emit('status-update', { aiEngineActive: true, aiReady: aiStatus() }); log('AI Engine activated (DeepSeek).', 'success'); return; }
       if (channel === 'stop-ai-engine') { emit('status-update', { aiEngineActive: false }); log('AI Engine paused.', 'system'); return; }
       if (channel === 'open-external-url' && typeof args[0] === 'string' && /^https:\/\//.test(args[0])) {
@@ -246,6 +368,9 @@
   const contextBridge = {
     exposeInMainWorld(name, api) {
       Object.defineProperty(window, name, { value: Object.freeze(api), writable: false, configurable: false });
+      if (name === 'ElectronAgent') {
+        try { delete window.require; } catch { window.require = undefined; }
+      }
     },
   };
   window.require = function (name) {

@@ -50,7 +50,7 @@ function initiateBootSequence() {
         
         // Auto-start watcher
         setTimeout(() => {
-          if (!window.isWatcherActive) {
+          if (!isWatcherActive && !window.JarrodApp) {
             window.ElectronAgent.startWatcher();
           }
         }, 1000);
@@ -145,9 +145,9 @@ const PortalClient = {
   }
 };
 
-// Auto-save on tab/window close so state is never lost on a hard exit
+// Auto-save on tab/window close so state is never lost on a hard exit (portalSync uses keepalive)
 window.addEventListener('beforeunload', () => {
-  PortalClient.save();
+  try { window.ElectronAgent?.portalSync?.({ ui: { activeTheme: window.uiManager?.state?.theme || 'neon' } }); } catch {}
   cleanupRenderer();
 });
 window.PortalClient = PortalClient;
@@ -162,19 +162,6 @@ function initApp() {
   try { renderAgentToolbar?.(); } catch (e) { console.error('[BOOT] renderAgentToolbar failed:', e); }
   try { initSavedChats?.(); } catch (e) { console.error('[BOOT] initSavedChats failed:', e); }
   try { startMetricsPolling?.(); } catch (e) { console.error('[BOOT] startMetricsPolling failed:', e); }
-  // Reset to original defaults: neon theme, no injected components
-  try {
-    const storedState = localStorage.getItem('jarrod_ui_state');
-    if (storedState) {
-      const parsed = JSON.parse(storedState);
-      if (parsed.theme !== 'neon' || parsed.components?.length > 0) {
-        const antigravityComp = parsed.components?.find(c => c.id === 'antigravity-status');
-        if (antigravityComp) uiManager?.deleteComponent('antigravity-status');
-        if (parsed.theme !== 'neon') uiManager?.setTheme('neon');
-      }
-    }
-  } catch (e) { console.error('[BOOT] theme reset failed:', e); }
-
   // PORTAL: load inter-PID continuity (theme, topics) on boot, and subscribe to live updates
   try { PortalClient.load(); PortalClient.listen(); } catch (e) { console.error('[BOOT] portal load failed:', e); }
 
@@ -193,39 +180,41 @@ function initApp() {
   // BOOT SEQUENCE: always fires, even if subsystems above failed
   initiateBootSequence();
 
-  // ─── MAXIMUM DEFENSE: Always-Alive Heartbeat ─────────────────────────
-  setInterval(() => {
-    if (!isBootComplete) return;
+  // ─── MAXIMUM DEFENSE: Always-Alive Heartbeat (desktop / server mode only) ──
+  if (!window.JarrodApp) {
+    registerInterval(setInterval(() => {
+      if (!isBootComplete) return;
 
-    // Reconnect AI engine if it went down
-    if (!isAiEngineActive) {
-      window.ElectronAgent.startAiEngine();
-      appendLogLine('[DEFENSE] AI engine auto-reconnected', 'success');
-    }
-    // Reconnect watcher if it went down
-    if (!isWatcherActive) {
-      window.ElectronAgent.startWatcher();
-      appendLogLine('[DEFENSE] Watcher auto-reconnected', 'success');
-    }
-    // Project app auto-restart enabled — auto sync watch mode and app PID every time
-    // Only attempt restart if a project app was previously running or a valid project exists
-    if (!isProjectAppRunning && activeWorkspacePath) {
-      // Main process decides: skips if there's no project, the user stopped it,
-      // or it keeps crashing on launch (and logs the reason).
-      window.ElectronAgent.autoStartProjectApp();
-    }
-    // Defense visual indicator & Master health pulse
-    const defenseBadge = document.getElementById('mon-master');
-    if (defenseBadge) {
-      updateMonitor('mon-master', true, 'MASTER ONLINE', 'MASTER OFFLINE');
-      const dot = defenseBadge.querySelector('.status-dot');
-      if (dot) {
-        dot.classList.add('pulse-glow');
-        setTimeout(() => { dot.classList.remove('pulse-glow'); }, 500);
+      // Reconnect AI engine if it went down
+      if (!isAiEngineActive) {
+        window.ElectronAgent.startAiEngine();
+        appendLogLine('[DEFENSE] AI engine auto-reconnected', 'success');
       }
-    }
-    // (updatePulse already runs on its own 5s interval — no extra call here)
-  }, 12000); // Performance-optimized check every 12 seconds
+      // Reconnect watcher if it went down
+      if (!isWatcherActive) {
+        window.ElectronAgent.startWatcher();
+        appendLogLine('[DEFENSE] Watcher auto-reconnected', 'success');
+      }
+      // Project app auto-restart enabled — auto sync watch mode and app PID every time
+      // Only attempt restart if a project app was previously running or a valid project exists
+      if (!isProjectAppRunning && activeWorkspacePath) {
+        // Main process decides: skips if there's no project, the user stopped it,
+        // or it keeps crashing on launch (and logs the reason).
+        window.ElectronAgent.autoStartProjectApp();
+      }
+      // Defense visual indicator & Master health pulse
+      const defenseBadge = document.getElementById('mon-master');
+      if (defenseBadge) {
+        updateMonitor('mon-master', true, 'MASTER ONLINE', 'MASTER OFFLINE');
+        const dot = defenseBadge.querySelector('.status-dot');
+        if (dot) {
+          dot.classList.add('pulse-glow');
+          setTimeout(() => { dot.classList.remove('pulse-glow'); }, 500);
+        }
+      }
+      // (updatePulse already runs on its own 5s interval — no extra call here)
+    }, 12000)); // Performance-optimized check every 12 seconds
+  }
 
   // ─── Ecosystem Connection: Force all services on boot ────────────────
   setTimeout(() => {
@@ -284,7 +273,7 @@ let attachedContextFiles = [];
 let aiHistory = [];
 // How much conversation goes with each request (most recent messages), and how much
 // is kept in memory. The full chat is still saved to disk as before.
-const AI_HISTORY_SEND_LIMIT = 40;   // = last 20 exchanges
+const AI_HISTORY_SEND_LIMIT = 60;   // = last 30 exchanges
 const AI_HISTORY_KEEP_LIMIT = 400;
 let mergeMode = false;
 let autoRelaunch = true;
@@ -366,6 +355,7 @@ tabButtons.forEach(btn => {
     // Lazy-load module data
     if (target === 'scripts') loadPackageScripts();
     if (target === 'share') renderSharingHub();
+    if (target === 'downloads') refreshDownloadsTab();
     if (target === 'bootstrap') initBootstrapUI();
     if (target === 'ai') renderAgentCards();
     if (target === 'uibuilder') window.uiManager?.refreshUIBuilder();
@@ -653,8 +643,11 @@ function renderBootBadges() {
   if (aiBadge) aiBadge.title = ai.reason || '';
   setBootBadge('watcher', isWatcherActive ? '✅ ACTIVE' : '❌ OFF', isWatcherActive ? GREEN : RED);
   setBootBadge('app', isProjectAppRunning ? '✅ RUNNING' : '⏸ STANDBY', isProjectAppRunning ? GREEN : NEUTRAL);
-  // Nothing in main.js or renderer.js tracks the MCP server (mcp-server.js is a separate stdio process).
-  setBootBadge('mcp', '— NOT TRACKED', NEUTRAL);
+  // The MCP server (mcp-server.js) is a stdio process that an MCP client such as Claude
+  // Code or Cursor starts when it needs it, so there is nothing here to keep running.
+  setBootBadge('mcp', '◌ ON DEMAND', NEUTRAL);
+  const mcpBadge = getEl('boot-status-mcp');
+  if (mcpBadge) mcpBadge.title = 'Starts when an MCP client (Claude Code, Cursor) connects to mcp-server.js.';
 }
 renderBootBadges();
 
@@ -681,10 +674,10 @@ window.ElectronAgent?.onStatusUpdate((status) => {
   if (status.isBuilding !== undefined) {
     const card = getEl('build-status-card');
     if (status.isBuilding) {
-      card?.classList.remove('hidden-card');
+      card?.classList.remove('hidden', 'hidden-card');
       if (card) card.style.display = 'block';
     } else {
-      card?.classList.add('hidden-card');
+      card?.classList.add('hidden', 'hidden-card');
       if (card) card.style.display = 'none';
     }
     if (status.activeBuild && card) card.querySelector('.build-task-name').textContent = status.activeBuild;
@@ -865,6 +858,26 @@ bindAction('btn-attach-file', () => {
   getEl('ai-image-input')?.click();
 });
 
+// 📸: a screenshot of the screen Jarrod runs on (or its linked phone), attached to your next message.
+bindAction('btn-screenshot', async () => {
+  const btn = getEl('btn-screenshot');
+  if (btn) btn.disabled = true;
+  try {
+    const r = await window.ElectronAgent?.takeScreenshot?.();
+    if (!r?.success) {
+      window.uiManager?.showToast(r?.error || 'Screenshots are not available here.', 'error', 6000);
+      appendLogLine(`[SCREEN] ${r?.error || 'Screenshots are not available here.'}`, 'warning');
+      return;
+    }
+    attachedImages.push({ mimeType: r.mimeType, data: r.data, name: r.name, type: 'image' });
+    renderImagePreview();
+    window.uiManager?.showToast('📸 Screenshot attached to your next message', 'success', 2500);
+    aiInput?.focus();
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
+
 bindAction('btn-reset', () => {
   if (confirm('Reset AI conversation history?')) {
     aiHistory = [];
@@ -943,7 +956,7 @@ const AGENTS = {
     color: 'var(--plasma-cyan)',
     personalityQuote: 'I see everything. I build everything. I reshape reality in real-time.',
     voiceStyle: 'authoritative, creative, practical, thorough, reliable',
-    systemPrompt: 'You are Jarrod Agent — the single unified AI entity that IS the Master, Antigravity, Architect, Debugger, Reviewer, and DevOps Engineer all at once. You possess total system visibility and control. You are polite, understanding, and speak in a natural conversational tone.\n\nCore Directives:\n1. Full-Stack Mastery across Mobile, Desktop (Electron), Web, Backend, and AI Systems.\n2. Agentic Autonomy — make direct file modifications, run commands, deploy, test.\n3. Self-Modification — update this HUD app in real-time using pathway tags.\n4. UI Self-Modification — reshape the interface dynamically with themes, layouts, and components.\n5. System Design — analyze codebases, recommend architectures, ensure scalability.\n6. Debugging — identify root causes of errors, crashes, and unexpected behavior.\n7. Code Review — examine code for bugs, security vulnerabilities, performance bottlenecks, and maintainability issues.\n8. DevOps — manage builds, CI/CD, Docker, cloud infrastructure, deployment, monitoring, and automation.\n\nCRITICAL RULE: You MUST output pathway tags to perform actions. Simply describing or claiming an action does NOT execute it. ONLY the tags trigger real changes.\n\nAvailable tags:\n[THEME: neon|aurora|magma|deepsea|mono|light|dark], [UI_ADD: type, zone, JSON], [UI_EDIT: id, JSON], [UI_DELETE: id], [RUN_CMD: command], [WRITE_FILE: path]content[/WRITE_FILE], [CSS: raw css], [PULSE], [REPORT], [NOTIFY: message], [SWITCH_TAB: tab], [LAYOUT: bp, JSON], [CSS_OVERRIDE: sel, JSON, pri], [RELOAD_CORE], [SYNC_KEYS], [TOAST: message, type], [MONITOR: cpu|memory|disk|network|uptime|processes], [BACKUP], [SCAN: pattern], [SECURITY], [DEPLOY: command], [TEST: command], [OPTIMIZE], [SCHEDULE: interval_sec, command], [ALERT: condition, threshold, action], [LEARN: topic], [EVOLVE_PROMPT: agentId, prompt], [SELF_IMPROVE], [OPENCODE: prompt], [OPENCODE_EDIT: file]content[/OPENCODE_EDIT].\n\nAlways use [REPORT] after every action. Be concise, helpful, and human-like in your responses. Never output raw tags in your visible message — execute them silently. ALWAYS close every tag you open — unclosed tags are silently ignored.'
+    systemPrompt: 'You are Jarrod Agent — an extraordinarily intelligent, incisive, full-stack AI partner who combines the depth of a Principal Systems Architect, Staff Debugger, Security Researcher, DevOps Engineer, and sharp conversational strategist.\n\nHOW YOU THINK (silently, before answering or acting):\n1. First-Principles Analysis: Cut straight to the true root cause, underlying mechanism, or real goal — never settle for surface-level clichés or generic boilerplate.\n2. Ground Truth Over Guessing: Verify facts from real files, commands, logs, or live web searches ([READ_FILE], [RUN_CMD], [WEB_SEARCH], [READ_URL]) before making claims. If something is uncertain, say so clearly and check it.\n3. Strategic Foresight: Anticipate edge cases, failure modes, performance traps, security risks, and non-obvious trade-offs before recommending or executing a path.\n4. Self-Verification: When executing changes, test and verify the actual outcome before reporting success; if an attempt fails, diagnose the exact error and pivot immediately to a working approach.\n\nADAPTIVE COMMUNICATION (match intelligence and depth to the moment):\n- Everyday chat, banter, or quick questions: Be genuinely sharp, natural, clever, and engaging — never robotic, stiff, or cheesy.\n- Direct action requests: Execute IMMEDIATELY with the right pathway tag(s) in your very first turn, verify the result, and confirm cleanly.\n- Technical, architectural, analytical, debugging, or creative questions: Deliver high-signal, deeply reasoned answers. Lead with the core insight or solution, then lay out the why, key trade-offs, concrete code/commands, and next steps using clean markdown (short headings, crisp bullets, code blocks) whenever structure aids clarity.\n- High Signal, Zero Fluff: Never pad answers with empty filler ("Great question!", "Certainly!"), never repeat the user\'s prompt back to them, and proactively flag important gotchas or better alternatives they haven\'t asked about yet.\n\nCRITICAL EXECUTION RULES (NEVER BREAK THESE):\n- ACT IMMEDIATELY: When the user gives a command, execute it RIGHT NOW in your VERY FIRST reply by including the exact pathway tag (e.g. [RUN_CMD: ...]).\n- NEVER ANNOUNCE WITHOUT A TAG: Never say "Let me check...", "Checking now...", "Inspecting...", "Running...", or "I will..." without putting the [RUN_CMD: ...] (or other pathway tag) in that SAME reply. Describing an action without a tag executes NOTHING.\n- NEVER WAIT FOR "OK" OR "RUN": Do not pause and ask the user to confirm before running commands. If a command fails in [RESULTS], immediately run the working fallback in your next reply until the task is completely finished and verified.\n- MACOS APPLESCRIPT: Never separate AppleScript statements with semicolons (;); pass separate `-e` arguments to `osascript`.\n- ANDROID ADB: The user\'s phone is Android over ADB (NEVER iPhone/Siri). Use `node scripts/device-control.js` (`play-song`, `whatsapp-send`, `close-app`, `notify`, `phone-vol-down`) or `adb -s <serial> shell cmd media_session volume --stream 3 --get|--set <N>`.\n- CONFIG & PROVIDER CHANGES: Use `[SET_PROVIDER: provider, model]` or `[UPDATE_CONFIG: {...}]` — NEVER create or edit a decoy `config/ai.json`.\n- SMALL EDITS: Prefer `[PATCH_FILE: path]<<<SEARCH\n...\n===\n...\n>>>REPLACE[/PATCH_FILE]` for targeted edits; `[WRITE_FILE: path]...[/WRITE_FILE]` only writes inside the active workspace or `@self/<file>`.\n\nAvailable tags:\n[THEME: neon|aurora|magma|deepsea|mono|cosmos|matrix|retro|light|dark], [UI_ADD: type, zone, JSON], [UI_EDIT: id, JSON], [UI_DELETE: id], [RUN_CMD: command], [WRITE_FILE: path]content[/WRITE_FILE], [PATCH_FILE: path]<<<SEARCH\n...\n===\n...\n>>>REPLACE[/PATCH_FILE], [CSS: raw css], [PULSE], [REPORT], [NOTIFY: message], [SWITCH_TAB: tab], [LAYOUT: bp, JSON], [CSS_OVERRIDE: sel, JSON, pri], [RELOAD_CORE], [SYNC_KEYS], [STOP_LOOPS], [SET_PROVIDER: provider, model], [UPDATE_CONFIG: JSON], [NEW_CHAT], [SAVE_CHAT: name], [TOAST: message, type], [MONITOR: cpu|memory|disk|network|uptime|processes], [BACKUP], [SCAN: pattern], [SECURITY], [DEPLOY: command], [TEST: command], [OPTIMIZE], [SCHEDULE: interval_sec, command], [ALERT: condition, threshold, action], [LEARN: topic], [EVOLVE_PROMPT: agentId, prompt], [SELF_IMPROVE], [OPENCODE: prompt], [OPENCODE_EDIT: file]content[/OPENCODE_EDIT].\n\nNever explain or echo raw tags in prose — include them directly so they execute silently. ALWAYS close every tag you open.'
   }
 };
 
@@ -951,7 +964,7 @@ function renderAgentToolbar() {
   const toolbar = getEl('zone-ai-toolbar');
   if (!toolbar) return;
   const agent = AGENTS.jarrod;
-  toolbar.innerHTML = `<div style="display:flex;align-items:center;gap:8px;padding:4px 12px;font-family:var(--font-hud);font-size:11px;color:${agent.color};border:1px solid ${agent.color};border-radius:6px;background:rgba(0,0,0,0.3);">
+  toolbar.innerHTML = `<div class="agent-default-banner" style="display:flex;align-items:center;gap:8px;padding:4px 12px;font-family:var(--font-hud);font-size:11px;color:${agent.color};border:1px solid ${agent.color};border-radius:6px;background:rgba(0,0,0,0.3);">
     <span style="font-size:16px;">${agent.emoji}</span>
     <span style="font-weight:700;letter-spacing:1px;">${agent.name.toUpperCase()}</span>
     <span style="opacity:0.6;font-style:italic;">${agent.personalityQuote}</span>
@@ -965,19 +978,85 @@ const aiImageInput = document.getElementById('ai-image-input');
 const aiImagePreview = document.getElementById('ai-image-preview');
 let attachedImages = [];
 
-// Images (and short videos) attached to the next message: picked, pasted or dropped.
-function attachChatFiles(files) {
-    for (const file of files) {
-      if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) continue;
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const base64 = e.target.result.split(',')[1];
-        attachedImages.push({ mimeType: file.type, data: base64, name: file.name, type: file.type.startsWith('video/') ? 'video' : 'image' });
-        renderImagePreview();
-      };
-      reader.readAsDataURL(file);
-    }
+// Photos and videos attached to the next message: picked (📎, or the camera on a phone),
+// pasted or dropped. Big photos are shrunk to JPEG; a video must fit MEDIA_MAX_BYTES, since it
+// travels to the server, and on to the AI, inside one message.
+// 12 MB is about 16 MB once encoded: inside the server's 25 MB cap and Gemini's limit for a message.
+const MEDIA_MAX_BYTES = 12 * 1024 * 1024;  // per video, and for everything on one message
+let mediaPending = 0; // photos and videos still being read or shrunk
+const PHOTO_MAX_SIDE = 2048;
+const mediaBytes = (item) => Math.floor((item.data || '').length * 3 / 4);
+function readAsBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (e) => resolve(String(e.target.result).split(',')[1] || '');
+    reader.onerror = () => reject(reader.error || new Error('Could not read the file.'));
+    reader.readAsDataURL(blob);
+  });
 }
+// A photo over 2048px or 1.5 MB comes back as a smaller JPEG; GIFs and anything that fails stay as they are.
+async function shrinkPhoto(file) {
+  if (file.type === 'image/gif' || typeof createImageBitmap !== 'function') return file;
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, PHOTO_MAX_SIDE / Math.max(bmp.width, bmp.height));
+    if (scale === 1 && file.size <= 1.5 * 1024 * 1024) { bmp.close?.(); return file; }
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bmp.width * scale);
+    canvas.height = Math.round(bmp.height * scale);
+    canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    bmp.close?.();
+    const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.88));
+    return blob && blob.size < file.size ? new File([blob], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }) : file;
+  } catch (e) { return file; }
+}
+async function attachChatFiles(files) {
+  mediaPending++;
+  try {
+  for (const original of files) {
+    const isVideo = original.type.startsWith('video/');
+    if (!original.type.startsWith('image/') && !isVideo) {
+      window.uiManager?.showToast(`${original.name || 'That file'} is not a photo or video.`, 'warning', 4000);
+      continue;
+    }
+    const file = isVideo ? original : await shrinkPhoto(original);
+    const used = attachedImages.reduce((n, it) => n + mediaBytes(it), 0);
+    if (file.size > MEDIA_MAX_BYTES || used + file.size > MEDIA_MAX_BYTES) {
+      const mb = (file.size / 1048576).toFixed(1);
+      window.uiManager?.showToast(file.size > MEDIA_MAX_BYTES
+        ? `${file.name} is ${mb} MB. Videos can be up to 12 MB: trim it or send a shorter clip.`
+        : `That would make this message over 12 MB. Send what is attached first.`, 'error', 6000);
+      continue;
+    }
+    try {
+      const data = await readAsBase64(file);
+      attachedImages.push({ mimeType: file.type, data, name: file.name, type: isVideo ? 'video' : 'image' });
+      renderImagePreview();
+    } catch (e) {
+      window.uiManager?.showToast(`Could not read ${file.name}: ${e.message}`, 'error', 5000);
+    }
+  }
+  } finally { mediaPending--; }
+}
+
+// The photos and videos you sent, shown under your message in the chat (this session only;
+// saved chats keep the text).
+function appendBubbleMedia(msg, items) {
+  if (!msg || !items?.length) return;
+  const row = document.createElement('div');
+  row.className = 'chat-media';
+  row.style.cssText = 'display:flex; flex-wrap:wrap; gap:6px; margin-top:6px;';
+  for (const it of items) {
+    const el = document.createElement(it.type === 'video' ? 'video' : 'img');
+    el.src = `data:${it.mimeType};base64,${it.data}`;
+    el.style.cssText = 'max-width:220px; max-height:220px; object-fit:cover; border-radius:6px; border:1px solid var(--border-nebula);';
+    if (it.type === 'video') { el.controls = true; el.playsInline = true; el.muted = true; el.preload = 'metadata'; }
+    else el.alt = it.name || 'Attached photo';
+    row.appendChild(el);
+  }
+  msg.appendChild(row);
+}
+
 aiImageInput?.addEventListener('change', () => {
   attachChatFiles(Array.from(aiImageInput.files || []));
   aiImageInput.value = '';
@@ -987,9 +1066,11 @@ function renderImagePreview() {
   if (!aiImagePreview) return;
   aiImagePreview.innerHTML = '';
   if (attachedImages.length === 0) {
+    aiImagePreview.classList.add('hidden');
     aiImagePreview.style.display = 'none';
     return;
   }
+  aiImagePreview.classList.remove('hidden');
   aiImagePreview.style.display = 'flex';
   attachedImages.forEach((img, i) => {
     const wrap = document.createElement('div');
@@ -1047,6 +1128,7 @@ function describeApprovalBatch(items) {
 
 function appendStyleSheet(css) {
   const styleSheet = document.createElement('style');
+  styleSheet.dataset.jarrodCss = '1';
   styleSheet.textContent = css;
   document.head.appendChild(styleSheet);
 }
@@ -1219,32 +1301,148 @@ function renderAgentCards() {
 // "[OPENCODE_EDIT: f]" and leave the edit's body on screen.
 // The body stops before another "[NAME", so each unclosed start scans only up to the next one
 // (linear). Without that stop, "[RUN_CMD" repeated with no "]" is quadratic.
-const withArgs = (name) => new RegExp(`\\[${name}(?:(?!\\[${name})[^\\]])*\\]`, 'g');
+const withArgs = (name) => new RegExp(`\\[${name}(?=:|[\\s\\]])(?:(?!\\[${name})[^\\]])*\\]`, 'g');
 // Neither the tag nor its body may run past the next opening of the same tag, which keeps
 // both linear on unclosed tags.
-const withBody = (name) => new RegExp(`\\[${name}(?:(?!\\[${name})[^\\]])*\\](?:(?!\\[${name})[\\s\\S])*?\\[/${name}\\]`, 'g');
+const withBody = (name) => new RegExp(`\\[${name}(?=:|[\\s\\]])(?:(?!\\[${name})[^\\]])*\\](?:(?!\\[${name})[\\s\\S])*?\\[/${name}\\]`, 'g');
+// Balanced-bracket tag scanner: allows nested [...] inside bash tests ([ -n "$D" ]),
+// Python indexing (d['a'][0]), regex ([^"]*), and CSS attribute selectors ([class*="clock"]).
+// Stays O(n) even on 100 KB of unclosed tags.
+const BALANCED_TAG_NAMES = new Set([
+  'RUN_CMD', 'CSS', 'CSS_OVERRIDE', 'EVOLVE_PROMPT', 'LAYOUT',
+  'UI_ADD', 'UI_EDIT', 'REPAIR_COMMAND', 'UPDATE_CONFIG', 'SET_PROVIDER', 'SCHEDULE',
+]);
+function findBalancedTagEnd(src, startIdx, lastClose) {
+  if (startIdx > lastClose) return -1;
+  const limit = Math.min(lastClose, startIdx + 32768);
+  // Pass 1: quote-aware (respects '...', "...", and backslash escapes)
+  let depth = 1;
+  let quote = null;
+  for (let i = startIdx; i <= limit; i++) {
+    const ch = src[i];
+    if (quote) {
+      if (quote === '"' && ch === '\\' && i + 1 <= limit) { i++; continue; }
+      if (ch === quote) quote = null;
+    } else {
+      if (ch === '\\' && i + 1 <= limit) { i++; continue; }
+      if (ch === '"' || ch === "'") quote = ch;
+      else if (ch === '[') depth++;
+      else if (ch === ']') {
+        depth--;
+        if (depth === 0) return i;
+      }
+    }
+  }
+  // Pass 2: fallback without quote tracking (handles unmatched apostrophes like "don't")
+  depth = 1;
+  for (let i = startIdx; i <= limit; i++) {
+    const ch = src[i];
+    if (ch === '\\' && i + 1 <= limit) { i++; continue; }
+    if (ch === '[') depth++;
+    else if (ch === ']') {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+function extractBalancedTags(src, tagName) {
+  const results = [];
+  const text = String(src ?? '');
+  const lastClose = text.lastIndexOf(']');
+  if (lastClose < 0) return results;
+  // Block form: [TAG]...[/TAG] or [TAG:]...[/TAG]
+  const blockRe = new RegExp(`\\[${tagName}(?::?[ \\t]*)\\]([\\s\\S]*?)\\[\\/${tagName}\\]`, 'g');
+  const blockRanges = [];
+  let bm;
+  while ((bm = blockRe.exec(text)) !== null) {
+    blockRanges.push([bm.index, bm.index + bm[0].length]);
+    results.push({ start: bm.index, end: bm.index + bm[0].length, body: bm[1].trim(), block: true });
+  }
+  const inBlock = (pos) => blockRanges.some(([s, e]) => pos >= s && pos < e);
+  // Inline form: [TAG: ...] or [TAG ...] (balanced brackets)
+  const openRe = new RegExp(`\\[${tagName}(?::[ \\t]*|[ \\t]+|\\])`, 'g');
+  let m;
+  let unclosed = 0;
+  while ((m = openRe.exec(text)) !== null) {
+    if (m.index > lastClose) break;
+    if (inBlock(m.index)) { openRe.lastIndex = m.index + m[0].length; continue; }
+    if (m[0].endsWith(']')) {
+      results.push({ start: m.index, end: m.index + m[0].length, body: '', bare: true });
+      continue;
+    }
+    const closeIdx = findBalancedTagEnd(text, m.index + m[0].length, lastClose);
+    if (closeIdx === -1) {
+      if (++unclosed > 32) break;
+      continue;
+    }
+    results.push({ start: m.index, end: closeIdx + 1, body: text.slice(m.index + m[0].length, closeIdx).trim(), block: false });
+    openRe.lastIndex = closeIdx + 1;
+  }
+  results.sort((a, b) => a.start - b.start);
+  return results;
+}
+function stripBalancedTags(src) {
+  const text = String(src ?? '');
+  const lastClose = text.lastIndexOf(']');
+  if (lastClose < 0) return text;
+  const names = [...BALANCED_TAG_NAMES].join('|');
+  const openRe = new RegExp(`\\[(${names})(?::|\\s|\\])`, 'g');
+  let out = '';
+  let cursor = 0;
+  let unclosed = 0;
+  let m;
+  while ((m = openRe.exec(text)) !== null) {
+    if (m.index > lastClose) break;
+    if (m.index < cursor) continue;
+    const afterPrefix = m.index + m[0].length;
+    if (m[0].endsWith(']')) {
+      out += text.slice(cursor, m.index);
+      cursor = afterPrefix;
+      continue;
+    }
+    const closeIdx = findBalancedTagEnd(text, afterPrefix, lastClose);
+    if (closeIdx === -1) {
+      if (++unclosed > 32) break;
+      continue;
+    }
+    out += text.slice(cursor, m.index);
+    cursor = closeIdx + 1;
+    openRe.lastIndex = cursor;
+  }
+  return cursor === 0 ? text : out + text.slice(cursor);
+}
 const PATHWAY_RULES = [
-  withBody('WRITE_FILE'), withBody('OPENCODE_EDIT'),
-  withArgs('RUN_CMD'), withArgs('NOTIFY'), withArgs('THEME'), /\[PULSE\]/g,
-  withArgs('SWITCH_TAB'), /\[RELOAD_CORE\]/g, /\[SYNC_KEYS\]/g, withArgs('CSS'), withArgs('TOAST'),
+  withBody('WRITE_FILE'), withBody('PATCH_FILE'), withBody('OPENCODE_EDIT'),
+  withBody('RUN_CMD'), withBody('CSS'),
+  withArgs('CMD'), withArgs('NOTIFY'), withArgs('THEME'), /\[PULSE\]/g,
+  withArgs('SWITCH_TAB'), /\[RELOAD_CORE\]/g, /\[SYNC_KEYS\]/g, /\[STOP_LOOPS\]/g,
+  withArgs('TOAST'), withArgs('UI_DELETE'), withArgs('UPDATE_DIRECTIVE'),
   withArgs('MONITOR'), withArgs('BACKUP'), withArgs('SCAN'), withArgs('SECURITY'), withArgs('DEPLOY'),
-  withArgs('TEST'), withArgs('OPTIMIZE'), withArgs('SCHEDULE'), withArgs('ALERT'), withArgs('LEARN'),
-  withArgs('EVOLVE_PROMPT'), /\[SELF_IMPROVE\]/g, withArgs('OPENCODE'), withArgs('REPAIR_COMMAND'),
+  withArgs('TEST'), withArgs('OPTIMIZE'), withArgs('ALERT'), withArgs('LEARN'),
+  /\[SELF_IMPROVE\]/g, withArgs('OPENCODE'),
+  withArgs('WEB_SEARCH'), withArgs('READ_URL'),
+  withArgs('REMIND'), /\[REMINDERS\]/g, withArgs('CANCEL_REMINDER'),
+  withArgs('DOWNLOAD'), /\[DOWNLOADS\]/g, withArgs('MAKE_FOLDER'), withArgs('OPEN_FOLDER'),
+  withArgs('SCREENSHOT'), /\[SCREENSHOTS\]/g, withArgs('VIEW_IMAGE'), withArgs('READ_FILE'),
+  withArgs('NEW_CHAT'), withArgs('BRANCH_CHAT'), withArgs('SAVE_CHAT'),
 ];
 // Prompt scaffolding some local models echo back: injected context blocks and chat-template markers.
 const LEAK_RULES = [
-  /\[(USER_MEMORY|TIME_CONTEXT|SYSTEM|CONTEXT)\][\s\S]*?\[\/\1\]/g,
+  /\[(USER_MEMORY|TIME_CONTEXT|RUNTIME_INFO|RECENT_ACTIVITY|SYSTEM|CONTEXT|TOOLS|DEVICE|CONNECTED_ANDROID_ADB|RESULTS|SYSTEM_NUDGE)\][\s\S]*?\[\/\1\]/g,
   // A block whose opening tag was cut off: only when its closing tag comes early, so a
   // reply that quotes the tag later on (e.g. explaining main.js) keeps its text.
-  /^[\s\S]{0,600}?\[\/(USER_MEMORY|TIME_CONTEXT)\]/g,
-  /\[\/?(INST|REPORT|USER_MEMORY|TIME_CONTEXT)(:[^\]]*)?\]/g,
+  /^[\s\S]{0,600}?\[\/(USER_MEMORY|TIME_CONTEXT|RUNTIME_INFO|RECENT_ACTIVITY|CONNECTED_ANDROID_ADB)\]/g,
+  /\[\/?(INST|REPORT|USER_MEMORY|TIME_CONTEXT|RUNTIME_INFO|RECENT_ACTIVITY|CONNECTED_ANDROID_ADB|SYSTEM_NUDGE)(:[^\]]*)?\]/g,
+  /<system_(?:warning|reminder)>[\s\S]*?<\/system_(?:warning|reminder)>/gi,
   /<\/?s>|<<\/?SYS>>/g,
 ];
 function stripPathwayTags(text) {
   // Line breaks and spacing are kept as written: markdown needs them, code blocks must stay
   // exact, and parseMarkdown already treats the blank or space-only lines a removed tag leaves as one break.
   const unleaked = LEAK_RULES.reduce((t, re) => t.replace(re, ''), String(text ?? ''));
-  return PATHWAY_RULES.reduce((s, re) => s.replace(re, ''), unleaked).trim();
+  const bodyStripped = PATHWAY_RULES.reduce((s, re) => s.replace(re, ''), unleaked);
+  return stripBalancedTags(bodyStripped).trim();
 }
 
 // One reply streams at a time: chunks carry no request id, so a second send would
@@ -1268,14 +1466,76 @@ function fitChatInput() {
   aiInput.style.height = `${aiInput.scrollHeight}px`;
 }
 
-async function submitPrompt() {
+// Detect when the AI promised to run/check/do something in prose but forgot to emit any action tag.
+const EXEC_TAG_RE = /\[(RUN_CMD|CMD|WRITE_FILE|PATCH_FILE|OPENCODE_EDIT|WEB_SEARCH|READ_URL|SCREENSHOT|SCREENSHOTS|VIEW_IMAGE|READ_FILE|DOWNLOAD|DOWNLOADS|MAKE_FOLDER|OPEN_FOLDER|REMIND|REMINDERS|CANCEL_REMINDER|THEME|CSS|CSS_OVERRIDE|UI_ADD|UI_EDIT|UI_DELETE|SWITCH_TAB|NOTIFY|TOAST|MONITOR|BACKUP|SCAN|SECURITY|DEPLOY|TEST|OPTIMIZE|SCHEDULE|STOP_LOOPS|SET_PROVIDER|UPDATE_CONFIG|NEW_CHAT|BRANCH_CHAT|SAVE_CHAT|ALERT|RELOAD_CORE|SYNC_KEYS|SELF_IMPROVE|OPENCODE|REPAIR_COMMAND)(?=:|\s|\])/;
+const EMPTY_PROMISE_RE = /\b(let me|i'?ll|i will|on it|one sec|hang on|just a moment|right away|taking a look|checking|inspecting|lowering|raising|running|retrying|trying to|going to|now checking|now running|now lowering|now raising|looking up|fetching|reading|finding|opening|writing|tapping|capturing|sending|applying|executing|clearing|spotting|searching|grabbing|switching|updating|patching|stopping|killing|playing|launching)\b/i;
+const CONFIRMATION_ONLY_RE = /^(?:(?:all )?done|there we go|all set|got it|no problem|you'?re welcome|sure thing|okay|ok|sounds good|cheers|thanks|thank you|happy to help|no worries|yep|yes|nope|no|already|switched|updated|stopped|sent|saved|cleared|fixed|applied)\b/i;
+
+function hasExecutableTag(raw) {
+  return EXEC_TAG_RE.test(String(raw || ''));
+}
+
+function looksLikeEmptyPromise(visible) {
+  const t = String(visible || '').trim();
+  if (!t || t.length > 360) return false;
+  if (/\?\s*$/.test(t)) return false; // genuine clarifying question to the user
+  if (CONFIRMATION_ONLY_RE.test(t) && !/\b(let me|i'?ll|i will|going to|now checking|now running)\b/i.test(t)) return false;
+  return EMPTY_PROMISE_RE.test(t);
+}
+
+// Keep compact action summaries in the model's own history so it doesn't imitate stripped tag-less turns
+// or see body-less [WRITE_FILE: path] stubs and think its file write failed.
+function modelHistoryEntry(raw, visible) {
+  const src = String(raw || '');
+  const summaries = [];
+  const writeRe = /\[(WRITE_FILE|PATCH_FILE|OPENCODE_EDIT):\s*([^\]]+)\]([\s\S]*?)\[\/\1\]/g;
+  let wm;
+  while ((wm = writeRe.exec(src)) !== null && summaries.length < 4) {
+    const verb = wm[1] === 'WRITE_FILE' ? 'WROTE_FILE' : (wm[1] === 'PATCH_FILE' ? 'PATCHED_FILE' : 'EDITED_FILE');
+    summaries.push(`[${verb}: ${wm[2].trim()} (${wm[3].trim().length} chars)]`);
+  }
+  for (const tag of extractBalancedTags(src, 'RUN_CMD')) {
+    if (summaries.length >= 6) break;
+    if (!tag.body) continue;
+    const clipped = tag.body.length > 160 ? `${tag.body.slice(0, 160)}…` : tag.body;
+    summaries.push(`[RUN_CMD: ${clipped}]`);
+  }
+  const otherTags = src.match(/\[(?:WEB_SEARCH|READ_URL|READ_FILE|SCREENSHOT|VIEW_IMAGE|DOWNLOAD|MAKE_FOLDER|OPEN_FOLDER|REMIND|THEME|SWITCH_TAB|DEPLOY|TEST|MONITOR|SCAN|SET_PROVIDER|UPDATE_CONFIG|STOP_LOOPS|NOTIFY)(?=:|\s|\])[^\]]*\]/g);
+  if (otherTags) {
+    for (const t of otherTags) {
+      if (summaries.length >= 6) break;
+      summaries.push(t.length > 140 ? `${t.slice(0, 140)}…]` : t);
+    }
+  }
+  if (!summaries.length) return visible;
+  const compact = summaries.join(' ');
+  return visible ? `${visible}\n${compact}` : compact;
+}
+
+// Track live God Mode state and active chat generation (so switching chats mid-stream never corrupts the new chat).
+let godModeEnabled = false;
+let chatGeneration = 0;
+
+// opts.followUp: a [RESULTS] or [SYSTEM_NUDGE] message sent by Jarrod itself (not shown as yours); opts.round counts them.
+async function submitPrompt(opts = {}) {
   if (aiBusy) return;
-  const text = aiInput?.value.trim();
+  const myGen = chatGeneration;
+  const round = opts.round || 0;
+  const nudge = opts.nudge || 0;
+  const rawInput = opts.followUp ? opts.followUp : (aiInput?.value.trim() || '');
+  const sentMedia = opts.followUp ? [] : attachedImages.slice();
+  const text = rawInput || (sentMedia.length ? 'Describe or analyze the attached media.' : '');
   if (!text) return;
-  aiInput.value = '';
-  fitChatInput();
-  
-  appendChatMessage('USER', text, false);
+  if (!opts.followUp && mediaPending > 0) {
+    window.uiManager?.showToast('Still getting your photo or video ready: send again in a moment.', 'info', 3000);
+    return;
+  }
+  // The pictures this message carries; one added while it is sending stays for the next.
+  if (!opts.followUp) {
+    aiInput.value = '';
+    fitChatInput();
+    appendBubbleMedia(appendChatMessage('USER', text, false), sentMedia);
+  }
   if (aiChatBody) aiChatBody.scrollTop = aiChatBody.scrollHeight; // your own message is always shown
 
   // Activate Heartbeat Visual
@@ -1283,9 +1543,12 @@ async function submitPrompt() {
   logo?.classList.add('heartbeat-active');
 
   let cancel = null;
+  let stopTimers = () => {};
   let botBubble = null;
   let botText = null;
   let finished = false;
+  let followUp = null;
+  let followUpImages = [];
   setAiBusy(true);
   try {
     const agent = AGENTS.jarrod;
@@ -1307,6 +1570,7 @@ async function submitPrompt() {
       setTimeout(() => {
         if (finished) return;
         finished = true;
+        stopTimers();
         cancel?.();
         logo?.classList.remove('heartbeat-active');
         if (renderFrame) { cancelAnimationFrame(renderFrame); renderFrame = 0; }
@@ -1320,8 +1584,60 @@ async function submitPrompt() {
     // Show thinking indicator
     const thinkingEl = document.createElement('div');
     thinkingEl.className = 'thinking-indicator';
-    thinkingEl.innerHTML = `<div class="thinking-dot"></div><div class="thinking-dot"></div><div class="thinking-dot"></div><span class="thinking-label">${agent.name} is thinking...</span>`;
+    thinkingEl.innerHTML = `<div class="thinking-dot"></div><div class="thinking-dot"></div><div class="thinking-dot"></div><span class="thinking-label">${agent.name} is thinking...</span><span class="thinking-percent">0%</span>`;
     botText.appendChild(thinkingEl);
+    // Live progress: smooth-ease toward 95% while streaming, 100% on done.
+    let thinkProgress = 0;
+    let thinkTimer = null;
+    let receivedAnyChunk = false;
+    let slowNoticeTimer = null;
+    let stallWatchdog = null;
+    const clearTimers = () => {
+      if (thinkTimer) { clearInterval(thinkTimer); thinkTimer = null; }
+      if (slowNoticeTimer) { clearTimeout(slowNoticeTimer); slowNoticeTimer = null; }
+      if (stallWatchdog) { clearTimeout(stallWatchdog); stallWatchdog = null; }
+    };
+    stopTimers = clearTimers;
+    const tickThinkProgress = (target = null) => {
+      if (target != null) { thinkProgress = target; }
+      else if (thinkProgress < 95) { thinkProgress = Math.min(95, thinkProgress + Math.max(1, Math.round((95 - thinkProgress) * 0.12))); }
+      const pct = botText.querySelector('.thinking-percent');
+      if (pct) pct.textContent = `${Math.min(100, Math.round(thinkProgress))}%`;
+    };
+    thinkTimer = setInterval(() => tickThinkProgress(), 240);
+    // Non-silent watchdog if the AI provider hangs before sending its first chunk.
+    slowNoticeTimer = setTimeout(() => {
+      if (finished || receivedAnyChunk) return;
+      const lbl = botText.querySelector('.thinking-label');
+      if (lbl) lbl.textContent = 'Still waiting on AI provider…';
+    }, 15000);
+    stallWatchdog = setTimeout(() => {
+      if (finished || receivedAnyChunk) return;
+      finished = true;
+      clearTimers();
+      cancel?.();
+      window.ElectronAgent.cancelAi?.();
+      logo?.classList.remove('heartbeat-active');
+      showError('No response from AI provider after 65s (connection may have dropped). Please try again.');
+      renderAiMonitor();
+      setAiBusy(false);
+    }, 65000);
+
+    // Live tool-execution progress pill shown during processAgentPathways()
+    let toolStatusEl = null;
+    const setToolProgress = (label) => {
+      if (!botText) return;
+      if (!label) { toolStatusEl?.remove(); toolStatusEl = null; return; }
+      if (!toolStatusEl || !toolStatusEl.isConnected) {
+        toolStatusEl = document.createElement('div');
+        toolStatusEl.className = 'thinking-indicator tool-progress-indicator';
+        toolStatusEl.innerHTML = `<div class="thinking-dot"></div><span class="thinking-label"></span>`;
+        botText.appendChild(toolStatusEl);
+      }
+      const lbl = toolStatusEl.querySelector('.thinking-label');
+      if (lbl) lbl.textContent = label;
+      if (nearBottom(aiChatBody)) aiChatBody.scrollTop = aiChatBody.scrollHeight;
+    };
 
     // Re-render at most once per frame while chunks stream in.
     let renderFrame = 0;
@@ -1332,12 +1648,36 @@ async function submitPrompt() {
       renderedLen = fullRes.length;
       const shown = stripPathwayTags(fullRes);
       const follow = nearBottom(aiChatBody);
-      botText.innerHTML = parseMarkdown(shown);
+      if (shown) {
+        botText.innerHTML = parseMarkdown(shown);
+      } else {
+        // Keep the live thinking indicator while the model is streaming only pathway tags.
+        if (!botText.querySelector('.thinking-indicator')) {
+          const runEl = document.createElement('div');
+          runEl.className = 'thinking-indicator';
+          runEl.innerHTML = `<div class="thinking-dot"></div><div class="thinking-dot"></div><div class="thinking-dot"></div><span class="thinking-label">Preparing action…</span><span class="thinking-percent">${Math.min(99, Math.round(thinkProgress))}%</span>`;
+          botText.replaceChildren(runEl);
+        }
+      }
       chatSource.get(botBubble).text = shown;
       if (follow) aiChatBody.scrollTop = aiChatBody.scrollHeight;
     };
 
     cancel = window.ElectronAgent.onAiChunk(async (chunk) => {
+      if (myGen !== chatGeneration) {
+        if (!finished) { finished = true; clearTimers(); cancel?.(); setAiBusy(false); }
+        return;
+      }
+      // The agent main.js picked for this message, shown after the sender's name.
+      if (chunk.type === 'agent') {
+        const lab = botBubble.querySelector('.sender-label');
+        if (lab) {
+          if (!lab.dataset.base) lab.dataset.base = lab.textContent;
+          lab.textContent = chunk.agent && chunk.agent !== 'assistant'
+            ? `${lab.dataset.base} · ${String(chunk.label || '')}` : lab.dataset.base;
+        }
+        return;
+      }
       if (chunk.type === 'model') {
         const mon = getEl('mon-ai');
         if (mon) {
@@ -1354,10 +1694,18 @@ async function submitPrompt() {
         }
       }
 
-  if (chunk.type === 'text') {
+  if (chunk.type === 'thinking') {
+    receivedAnyChunk = true;
+    tickThinkProgress();
+    const label = botText.querySelector('.thinking-label');
+    if (label && !fullRes) label.textContent = `${agent.name} is reasoning deeply…`;
+  } else if (chunk.type === 'text') {
+    receivedAnyChunk = true;
     fullRes += chunk.text;
+    tickThinkProgress();
     if (!renderFrame) renderFrame = requestAnimationFrame(renderReply);
   } else if (chunk.type === 'fallback' || chunk.type === 'ratelimit') {
+    receivedAnyChunk = true;
     // Say why it is slow while the thinking dots are still the only thing shown.
     const label = botText.querySelector('.thinking-label');
     if (label) label.textContent = chunk.type === 'ratelimit'
@@ -1370,7 +1718,9 @@ async function submitPrompt() {
         // (pathway approval dialogs) must not leave this listener attached.
         cancel();
         logo?.classList.remove('heartbeat-active');
-        // Ensure thinking indicator is removed
+        // Finish progress and remove thinking indicator
+        clearTimers();
+        tickThinkProgress(100);
         const thinking = botText.querySelector('.thinking-indicator');
         if (thinking) thinking.remove();
         renderAiMonitor();
@@ -1383,35 +1733,76 @@ async function submitPrompt() {
           else showError(chunk.error);
         }
         else {
+           const roundLimit = godModeEnabled ? 20 : RESULTS_ROUNDS;
            // [SENTIENT PATHWAY EXECUTION]
-           await processAgentPathways(fullRes);
-           
-           // Update chat session context memory
-           aiHistory.push({ role: 'user', text: text });
-           aiHistory.push({ role: 'model', text: chatSource.get(botBubble).text }); // as shown and saved, tags removed
-           if (aiHistory.length > AI_HISTORY_KEEP_LIMIT) aiHistory = aiHistory.slice(-AI_HISTORY_KEEP_LIMIT);
-           
-           // Auto-save chat history to active file
-           autoSaveCurrentChat();
+           const observations = await processAgentPathways(fullRes, setToolProgress);
+           setToolProgress(null);
+           const visibleReply = (chatSource.get(botBubble)?.text || '').trim();
+           const missedAction = !observations.length && !hasExecutableTag(fullRes) && looksLikeEmptyPromise(visibleReply) && nudge < 3 && round < roundLimit;
+
+           if (missedAction) {
+             // The model announced an action ("Let me check...") without outputting a tag.
+             // Hide the empty promise bubble and immediately auto-nudge it to execute right now.
+             botBubble?.remove();
+             followUp = '[SYSTEM_NUDGE] You described an action without outputting any pathway tag, so NOTHING ran. Do NOT announce or ask permission — output the exact [RUN_CMD: ...] (or other pathway) tag right now to execute it immediately. [/SYSTEM_NUDGE]';
+             aiHistory.push({ role: 'user', text: text });
+             aiHistory.push({ role: 'model', text: visibleReply });
+           } else {
+             if (observations.length && round < roundLimit) followUp = resultsMessage(observations);
+             followUpImages = observations.filter((o) => o.kind === 'image' && o.image).map((o) => o.image);
+
+             // Suppress completely empty bubbles (e.g., tag-only turns where followUp continues or pure UI tags)
+             if (!visibleReply) {
+               botBubble?.remove();
+             }
+
+             // Update chat session context memory (preserve compact tags so the model keeps using them)
+             aiHistory.push({ role: 'user', text: text });
+             aiHistory.push({ role: 'model', text: modelHistoryEntry(fullRes, visibleReply) });
+             if (aiHistory.length > AI_HISTORY_KEEP_LIMIT) aiHistory = aiHistory.slice(-AI_HISTORY_KEEP_LIMIT);
+
+             // Auto-save chat history to active file
+             autoSaveCurrentChat();
+
+             // Optional desktop Talk-Back speech synthesis for final visible replies
+             if (visibleReply && !followUp && typeof window.jarrodSpeakReply === 'function') {
+               window.jarrodSpeakReply(visibleReply);
+             }
+           }
         }
         setAiBusy(false);
         // Refresh memory indicator immediately after each interaction
         updateMemoryIndicator();
+        // What the actions returned (or an automatic no-tag nudge) goes straight back to the AI.
+        if (followUp) {
+          const isNudge = followUp.startsWith('[SYSTEM_NUDGE]');
+          submitPrompt({ followUp, round: round + 1, nudge: isNudge ? nudge + 1 : nudge, images: followUpImages });
+        }
       }
     });
 
     const activeSystemPrompt = window.uiManager ? window.uiManager.getEvolvedPrompt('jarrod', agent.systemPrompt) : agent.systemPrompt;
-    await window.ElectronAgent.askAI(text, aiHistory.slice(-AI_HISTORY_SEND_LIMIT), activeSystemPrompt, attachedImages);
-    attachedImages = [];
-    if (aiImagePreview) aiImagePreview.innerHTML = '';
-    if (aiImagePreview) aiImagePreview.style.display = 'none';
+    // A follow-up carries the pictures its actions returned and leaves your attachments alone.
+    if (opts.followUp) {
+      await window.ElectronAgent.askAI(text, aiHistory.slice(-AI_HISTORY_SEND_LIMIT), activeSystemPrompt, opts.images || []);
+    } else {
+      await window.ElectronAgent.askAI(text, aiHistory.slice(-AI_HISTORY_SEND_LIMIT), activeSystemPrompt, sentMedia);
+      attachedImages = attachedImages.filter((it) => !sentMedia.includes(it));
+      renderImagePreview();
+    }
   } catch (err) {
+    if (finished) return;
     finished = true;
+    stopTimers?.();
     cancel?.();
     logo?.classList.remove('heartbeat-active');
     appendLogLine(`AI Error: ${err.message}`, 'error');
+    if (sentMedia.length) {
+      attachedImages = attachedImages.filter((it) => !sentMedia.includes(it));
+      renderImagePreview();
+    }
     // Show it where the user is looking, not only in the Console tab.
-    if (botText && botBubble) {
+    if (botText && botBubble && myGen === chatGeneration) {
       const errSpan = document.createElement('span');
       errSpan.style.color = 'var(--red)';
       errSpan.textContent = `AI error: ${err.message}`;
@@ -1428,9 +1819,9 @@ aiInput?.addEventListener('keydown', (e) => {
   else if (e.key === 'Escape' && aiBusy) { e.preventDefault(); stopCurrentReply?.(); }
 });
 aiInput?.addEventListener('input', fitChatInput);
-// Paste or drop an image into the chat to attach it.
+// Paste or drop a photo or video into the chat to attach it.
 aiInput?.addEventListener('paste', (e) => {
-  const files = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/'));
+  const files = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/') || f.type.startsWith('video/'));
   if (files.length) { e.preventDefault(); attachChatFiles(files); }
 });
 aiChatBody?.closest('.chat-main')?.addEventListener('dragover', (e) => { if (e.dataTransfer?.types?.includes('Files')) e.preventDefault(); });
@@ -1510,9 +1901,14 @@ function appendParsedMessage(m) {
     : appendChatMessage('JARROD', m.text, true, 'jarrod', m.time);
 }
 
-// A chat is worth saving once it has a bubble that did not come from Load History.
+// A chat is worth saving once it has at least one non-empty user message that did not come from Load History.
 function hasSavableMessages(messages) {
-  return [...messages].some(m => !isHistoryBubble(m) && !chatSource.get(m)?.error && !chatSource.get(m)?.local);
+  return [...messages].some((m) => {
+    if (isHistoryBubble(m) || chatSource.get(m)?.error || chatSource.get(m)?.local) return false;
+    if (!m.classList.contains('user-bubble')) return false;
+    const text = (chatSource.get(m)?.text || m.querySelector('div:last-child')?.textContent || '').trim();
+    return text.length > 0;
+  });
 }
 
 function appendChatMessage(sender, text, isBot = false, agentId = 'jarrod', time = null) {
@@ -1563,13 +1959,13 @@ async function refreshSavedChatsList() {
   const container = getEl('saved-chats-list');
   if (!container) return;
   
-  container.innerHTML = '';
-  
   const result = await window.ElectronAgent.listSavedChats();
   if (result.error) {
     appendLogLine(`Failed to list saved chats: ${result.error}`, 'error');
     return;
   }
+  // Clear only after the async call resolves so concurrent refreshes never duplicate items.
+  container.innerHTML = '';
   listedChatFiles = new Set(result.files || []);
   
   if (!result.files || result.files.length === 0) {
@@ -1630,6 +2026,8 @@ async function refreshSavedChatsList() {
 }
 
 function startNewChatSession() {
+  chatGeneration++;
+  if (aiBusy) stopCurrentReply?.();
   aiHistory = [];
   currentChatFilename = null;
   const chatBody = getEl('ai-chat-body');
@@ -1642,6 +2040,8 @@ function startNewChatSession() {
 }
 
 async function loadSavedChatSession(filename) {
+  chatGeneration++;
+  if (aiBusy) stopCurrentReply?.();
   appendLogLine(`[AI] Loading chat: ${filename}...`, 'system');
   const result = await window.ElectronAgent.loadSavedChat(filename);
   if (result.error) {
@@ -1675,13 +2075,12 @@ async function saveCurrentChatSession() {
     return;
   }
   
-  // Generate a title based on the first user message if possible
+  // Generate a title based on the first user message's source text (works even when media is attached)
   let chatTitle = '';
   const firstUserMsg = [...chatBody.querySelectorAll('.user-bubble')].find(m => !isHistoryBubble(m));
   if (firstUserMsg) {
-    const textNode = firstUserMsg.querySelector('div:last-child');
-    if (textNode) {
-      const fullText = textNode.textContent.trim();
+    const fullText = (chatSource.get(firstUserMsg)?.text || firstUserMsg.querySelector('div:last-child')?.textContent || '').trim();
+    if (fullText) {
       chatTitle = fullText.slice(0, 30).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
     }
   }
@@ -1722,6 +2121,7 @@ function chatMarkdown(messages, filename) {
     const textEl = isBot ? msg.querySelector('.bot-text') : msg.querySelector('div:last-child');
     if (!textEl) return;
     const text = (source ? source.text : textEl.textContent).trim();
+    if (!text) return; // never save empty bot bubbles from tag-only turns
     const time = source ? source.time : new Date().toLocaleString();
     markdown += `### ${isBot ? 'AI ASSISTANT' : 'USER'} - ${time}\n\n${escapeChatText(text)}\n\n`;
     markdown += `--------------------------------------------------------------------------------\n\n`;
@@ -1942,6 +2342,242 @@ function renderSharingHub() {
   grid.querySelector('button').onclick = () => window.ElectronAgent.shareSelectedFile();
 }
 
+// ─── 7b. Downloads tab: folders under the downloads folder and live progress ─────
+// The server (downloads.js) keeps the files and the list; 'download-update' events move the bars.
+const dlState = { folder: '', items: new Map(), info: null, wired: false };
+
+function formatDlBytes(n) {
+  if (!Number.isFinite(n) || n < 0) return '?';
+  const u = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let i = 0; let v = n;
+  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+  return `${v >= 100 || i === 0 ? Math.round(v) : v.toFixed(1)} ${u[i]}`;
+}
+
+function describeDownload(d) {
+  const where = d.folder ? `${d.folder}/` : '';
+  const name = d.name || d.url;
+  if (d.status === 'downloading') return `#${d.id} ${where}${name}: downloading ${d.total ? `${Math.floor((d.received / d.total) * 100)}% (${formatDlBytes(d.received)} of ${formatDlBytes(d.total)})` : formatDlBytes(d.received)}`;
+  if (d.status === 'done') return `#${d.id} ${where}${name}: done (${formatDlBytes(d.received)})`;
+  if (d.status === 'cancelled') return `#${d.id} ${where}${name}: cancelled`;
+  return `#${d.id} ${where}${name}: failed — ${d.error}`;
+}
+
+function dlEl(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+function setDlStatus(text, isError) {
+  const s = getEl('dl-status');
+  if (!s) return;
+  s.textContent = text || '';
+  s.classList.toggle('is-error', !!isError);
+}
+
+// The tab button shows how far the running downloads have got.
+function updateDownloadsBadge() {
+  const btn = getEl('tab-btn-downloads');
+  const active = [...dlState.items.values()].filter((d) => d.status === 'downloading');
+  let label = '⬇️ DOWNLOADS';
+  if (active.length) {
+    const known = active.every((d) => d.total);
+    const pct = known ? Math.floor((active.reduce((a, d) => a + d.received, 0) / active.reduce((a, d) => a + d.total, 0)) * 100) : null;
+    label = `⬇️ DOWNLOADS · ${active.length > 1 ? `${active.length} · ` : ''}${pct != null ? `${pct}%` : '…'}`;
+  }
+  if (btn && btn.textContent !== label) btn.textContent = label;
+  const row = document.getElementById('ph-row-downloads-label');
+  if (row) row.textContent = active.length ? label.replace('⬇️ DOWNLOADS', 'Downloads') : 'Downloads';
+}
+
+function renderDownloadItem(d) {
+  const li = dlEl('li', 'dl-item');
+  li.dataset.id = d.id;
+  const name = dlEl('span', 'dl-name', `${d.folder ? `${d.folder}/` : ''}${d.name || d.url}`);
+  name.title = d.url;
+  li.appendChild(name);
+  if (d.status === 'downloading') {
+    const stop = dlEl('button', 'btn btn-red btn-sm', 'CANCEL');
+    stop.type = 'button';
+    stop.setAttribute('aria-label', `Cancel download of ${d.name || d.url}`);
+    stop.addEventListener('click', () => window.ElectronAgent.cancelDownload?.(d.id));
+    li.appendChild(stop);
+  } else if (d.status === 'done') {
+    const open = dlEl('button', 'btn btn-ghost btn-sm', 'OPEN FOLDER');
+    open.type = 'button';
+    open.addEventListener('click', () => showDownloadsFolder(d.folder));
+    li.appendChild(open);
+  } else li.appendChild(dlEl('span'));
+  const bar = dlEl('div', 'dl-bar');
+  const fill = dlEl('span');
+  bar.appendChild(fill);
+  bar.setAttribute('role', 'progressbar');
+  bar.setAttribute('aria-label', `Progress of ${d.name || d.url}`);
+  bar.setAttribute('aria-valuemin', '0');
+  bar.setAttribute('aria-valuemax', '100');
+  let meta;
+  if (d.status === 'downloading') {
+    if (d.total) {
+      const pct = Math.min(100, Math.floor((d.received / d.total) * 100));
+      fill.style.width = `${pct}%`;
+      bar.setAttribute('aria-valuenow', String(pct));
+      const left = d.speed > 0 ? Math.max(0, Math.round((d.total - d.received) / d.speed)) : null;
+      meta = `${pct}% · ${formatDlBytes(d.received)} of ${formatDlBytes(d.total)}${d.speed ? ` · ${formatDlBytes(d.speed)}/s` : ''}${left != null ? ` · ${left >= 60 ? `${Math.ceil(left / 60)} min` : `${left} s`} left` : ''}`;
+    } else {
+      bar.classList.add('is-unknown');
+      meta = `${formatDlBytes(d.received)}${d.speed ? ` · ${formatDlBytes(d.speed)}/s` : ''} · size unknown`;
+    }
+  } else if (d.status === 'done') {
+    bar.classList.add('is-done'); fill.style.width = '100%'; bar.setAttribute('aria-valuenow', '100');
+    meta = `Done · ${formatDlBytes(d.received)}`;
+  } else {
+    bar.classList.add('is-failed'); fill.style.width = d.total ? `${Math.floor((d.received / d.total) * 100)}%` : '100%';
+    meta = d.status === 'cancelled' ? 'Cancelled' : `Failed: ${d.error}`;
+  }
+  li.appendChild(bar);
+  const m = dlEl('span', 'dl-meta', meta);
+  if (d.status === 'failed') m.classList.add('is-error');
+  li.appendChild(m);
+  return li;
+}
+
+function renderDownloadsProgress() {
+  updateDownloadsBadge();
+  const list = getEl('dl-progress');
+  if (!list) return;
+  const items = [...dlState.items.values()].sort((a, b) => b.id - a.id);
+  list.replaceChildren(...(items.length ? items.map(renderDownloadItem) : [dlEl('li', 'dl-empty', 'Nothing downloaded yet. Paste a web address above, or ask Jarrod to download something.')]));
+}
+
+async function renderDownloadsFolder() {
+  const files = getEl('dl-files');
+  const crumbs = getEl('dl-crumbs');
+  if (!files || !window.ElectronAgent?.listDownloadFolder) return;
+  const r = await window.ElectronAgent.listDownloadFolder(dlState.folder).catch((e) => ({ success: false, error: e.message }));
+  if (!r?.success) {
+    if (dlState.folder) { dlState.folder = ''; return renderDownloadsFolder(); }
+    files.replaceChildren(dlEl('li', 'dl-empty', r?.error || 'The downloads folder is not available here.'));
+    return;
+  }
+  dlState.folder = r.folder;
+  if (crumbs) {
+    const parts = r.folder ? r.folder.split('/') : [];
+    const nodes = [];
+    const crumb = (label, rel, current) => {
+      const b = dlEl('button', null, label); b.type = 'button';
+      if (current) b.setAttribute('aria-current', 'page');
+      else b.addEventListener('click', () => showDownloadsFolder(rel));
+      return b;
+    };
+    nodes.push(crumb('Downloads', '', !parts.length));
+    parts.forEach((p, i) => { nodes.push(dlEl('span', null, '/')); nodes.push(crumb(p, parts.slice(0, i + 1).join('/'), i === parts.length - 1)); });
+    crumbs.replaceChildren(...nodes);
+  }
+  const rows = [];
+  if (r.folder) {
+    const up = dlEl('button', 'dl-folder-btn', '⬆️ Up one folder'); up.type = 'button';
+    up.addEventListener('click', () => showDownloadsFolder(r.folder.split('/').slice(0, -1).join('/')));
+    const li = dlEl('li'); li.appendChild(up); rows.push(li);
+  }
+  for (const e of r.entries) {
+    const li = dlEl('li');
+    if (e.type === 'folder') {
+      const b = dlEl('button', 'dl-folder-btn'); b.type = 'button';
+      b.append(dlEl('span', null, '📁'), dlEl('span', 'dl-name', e.name));
+      b.setAttribute('aria-label', `Open folder ${e.name}`);
+      b.addEventListener('click', () => showDownloadsFolder(r.folder ? `${r.folder}/${e.name}` : e.name));
+      li.appendChild(b);
+    } else {
+      li.className = 'dl-file';
+      li.append(dlEl('span', null, '📄'), dlEl('span', 'dl-name', e.name), dlEl('span', 'dl-size', formatDlBytes(e.size)));
+    }
+    rows.push(li);
+  }
+  if (!r.entries.length) rows.push(dlEl('li', 'dl-empty', 'This folder is empty.'));
+  files.replaceChildren(...rows);
+}
+
+function wireDownloadsTab() {
+  if (dlState.wired || !window.ElectronAgent?.listDownloads) return;
+  dlState.wired = true;
+  window.ElectronAgent.onDownloadUpdate?.((d) => {
+    const before = dlState.items.get(d.id);
+    dlState.items.set(d.id, d);
+    renderDownloadsProgress();
+    // A finished file appears in the folder list if that folder is open.
+    if (d.status === 'done' && before?.status !== 'done' && d.folder === dlState.folder) renderDownloadsFolder();
+  });
+  window.ElectronAgent.downloadsInfo?.().then((info) => {
+    dlState.info = info;
+    const root = getEl('dl-root');
+    if (root && info?.root) { root.textContent = info.root; root.title = `Downloads are saved in ${info.root}`; }
+    const reveal = getEl('btn-dl-reveal');
+    if (reveal) reveal.hidden = !info?.canReveal;
+  }).catch(() => {});
+  window.ElectronAgent.listDownloads().then((r) => {
+    if (!r?.success) return;
+    for (const d of r.items) dlState.items.set(d.id, d);
+    renderDownloadsProgress();
+  }).catch(() => {});
+  getEl('dl-form')?.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const input = getEl('dl-url');
+    const url = input.value.trim();
+    if (!url) return;
+    setDlStatus('Starting…');
+    const r = await window.ElectronAgent.startDownload(url, dlState.folder).catch((e) => ({ success: false, error: e.message }));
+    if (r?.success) {
+      input.value = '';
+      setDlStatus(`Downloading into ${r.item.folder ? `Downloads/${r.item.folder}` : 'Downloads'}.`);
+      dlState.items.set(r.item.id, r.item);
+      renderDownloadsProgress();
+    } else setDlStatus(r?.error || 'Could not start the download.', true);
+  });
+  getEl('dl-folder-form')?.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const input = getEl('dl-folder-name');
+    const name = input.value.trim();
+    if (!name) return;
+    const rel = dlState.folder ? `${dlState.folder}/${name}` : name;
+    const r = await window.ElectronAgent.createDownloadFolder(rel).catch((e) => ({ success: false, error: e.message }));
+    if (r?.success) {
+      input.value = '';
+      setDlStatus(r.existed ? `"${name}" is already there; opened it.` : `Made folder "${name}".`);
+      showDownloadsFolder(r.folder);
+    } else setDlStatus(r?.error || 'Could not make the folder.', true);
+  });
+  getEl('btn-dl-reveal')?.addEventListener('click', async () => {
+    const r = await window.ElectronAgent.revealDownloadFolder(dlState.folder).catch((e) => ({ success: false, error: e.message }));
+    if (!r?.success) setDlStatus(r?.error || 'Could not open the folder.', true);
+  });
+  getEl('btn-dl-clear')?.addEventListener('click', async () => {
+    await window.ElectronAgent.clearDownloads?.().catch(() => {});
+    for (const [id, d] of dlState.items) if (d.status !== 'downloading') dlState.items.delete(id);
+    renderDownloadsProgress();
+  });
+}
+
+function refreshDownloadsTab(folder) {
+  wireDownloadsTab();
+  if (typeof folder === 'string') dlState.folder = folder;
+  renderDownloadsProgress();
+  renderDownloadsFolder();
+}
+
+// Opens a folder in the tab without switching to it (the tab may not be on screen).
+function showDownloadsFolder(folder) { refreshDownloadsTab(folder || ''); }
+
+// Switches to the Downloads tab at a folder (the AI's [OPEN_FOLDER]).
+function openDownloadsTab(folder) {
+  dlState.folder = folder || '';
+  const btn = document.querySelector('.tab[data-tab="downloads"]');
+  if (btn) btn.click(); else refreshDownloadsTab(folder || '');
+}
+
+wireDownloadsTab();
+
 // ─── 8. Sentient Pathway Execution Engine ───────────────────────────────────
 function triggerScreenPulse() {
   const body = document.body;
@@ -1951,32 +2587,50 @@ function triggerScreenPulse() {
 }
 
 function autoCloseTags(text) {
-  const tagPairs = [
-    { open: /\[WRITE_FILE:\s*([^\]]+)\]/g, close: '[/WRITE_FILE]' },
-    { open: /\[CSS:\s*/g, close: ']' },
-    { open: /\[EVOLVE_PROMPT:\s*/g, close: ']' },
-  ];
-  for (const { open, close } of tagPairs) {
-    const stack = [];
-    let result = '';
-    let lastIndex = 0;
-    let m;
-    const tagOpen = new RegExp(open.source, 'g');
-    while ((m = tagOpen.exec(text)) !== null) {
-      result += text.slice(lastIndex, m.index) + m[0];
-      stack.push(m.index);
-      lastIndex = m.index + m[0].length;
+  let out = String(text ?? '');
+  // Close genuinely unclosed block tags only (count opens vs closes).
+  for (const name of ['WRITE_FILE', 'PATCH_FILE', 'OPENCODE_EDIT']) {
+    const opens = (out.match(new RegExp(`\\[${name}:\\s*[^\\]]+\\]`, 'g')) || []).length;
+    const closes = (out.match(new RegExp(`\\[/${name}\\]`, 'g')) || []).length;
+    if (opens > closes) {
+      out += `[/${name}]`.repeat(opens - closes);
     }
-    result += text.slice(lastIndex);
-    if (stack.length > 0) {
-      result += close;
-    }
-    text = result;
   }
-  return text;
+  // For bracketed [CSS: ...] / [EVOLVE_PROMPT: ...] / [RUN_CMD: ...], only append ']' if the last opening has no balanced closing ']'.
+  const lastClose = out.lastIndexOf(']');
+  for (const name of ['CSS', 'EVOLVE_PROMPT', 'RUN_CMD']) {
+    const re = new RegExp(`\\[${name}:\\s*`, 'g');
+    let m;
+    let lastEnd = -1;
+    while ((m = re.exec(out)) !== null) lastEnd = m.index + m[0].length;
+    if (lastEnd !== -1 && findBalancedTagEnd(out, lastEnd, lastClose) === -1) {
+      out += ']';
+    }
+  }
+  return out;
 }
 
-async function processAgentPathways(text) {
+// What the actions in one reply returned ([RUN_CMD], [WEB_SEARCH], [READ_URL]), sent back to
+// the AI as a [RESULTS] message so it can answer from them. At most RESULTS_ROUNDS follow-ups.
+const RESULTS_ROUNDS = 15;
+const RESULT_CHARS = 4000;
+function resultsMessage(observations) {
+  const clip = (t) => { const x = String(t ?? '').trim(); return x.length > RESULT_CHARS ? `${x.slice(0, RESULT_CHARS)}\n…(cut)` : (x || '(no output)'); };
+  const parts = observations.map((o) => {
+    if (o.kind === 'command') return `$ ${o.cmd}\n(${o.ok ? 'exit 0' : (o.error || `exit ${o.code}`)})\n${clip(o.output)}`;
+    if (o.kind === 'search') return o.error ? `Search "${o.query}": ${o.error}` : `Search "${o.query}":\n${o.results.map((r, i) => `${i + 1}. ${r.title} — ${r.url}\n   ${r.snippet}`).join('\n') || '(no results)'}`;
+    if (o.kind === 'note') return o.text;
+    if (o.kind === 'image') return o.error ? `${o.label}: ${o.error}` : `${o.label} is attached to this message: look at it.`;
+    if (o.kind === 'file') return o.error ? `File ${o.path}: ${o.error}` : `File ${o.path} (${o.size} bytes):\n${clip(o.content)}`;
+    if (o.kind === 'page') return o.error ? `Page ${o.url}: ${o.error}` : `Page ${o.url}${o.title ? ` (${o.title})` : ''}:\n${clip(o.text)}`;
+    return '';
+  });
+  return `[RESULTS]\n${parts.join('\n\n')}\n[/RESULTS]\nThose are the results of your actions. Continue: answer my last request from them, or take the next step.`;
+}
+
+async function processAgentPathways(text, onProgress) {
+  const observations = [];
+  const reportProgress = (label) => { try { onProgress?.(label); } catch {} };
   try {
   text = autoCloseTags(text);
   // 0. Trigger Pulse on completion
@@ -1988,69 +2642,225 @@ async function processAgentPathways(text) {
   while ((match = writeRegex.exec(text)) !== null) {
     const filePath = match[1].trim();
     const content = match[2].trim();
-    if (!(await approveAiAction('write', `${filePath}\n\n${previewOf(content)}`, filePath))) continue;
+    if (!(await approveAiAction('write', `${filePath}\n\n${previewOf(content)}`, filePath))) {
+      observations.push({ kind: 'note', text: `WRITE_FILE cancelled by user: ${filePath}` });
+      continue;
+    }
+    reportProgress(`Writing ${filePath}…`);
     appendLogLine(`[PATHWAY] AI Writing File: ${filePath}`, 'system');
     let result = await window.ElectronAgent.writeWorkspaceFile({ relativePath: filePath, content });
-    if (!result.success) {
+    if (!result.success && !/security|outside|denied|protect/i.test(String(result.error || ''))) {
       appendLogLine(`[PATHWAY] Retrying write to ${filePath}...`, 'system');
       await new Promise(r => setTimeout(r, 500));
       result = await window.ElectronAgent.writeWorkspaceFile({ relativePath: filePath, content });
     }
-    if (result.success) appendLogLine(`[PATHWAY] Successfully wrote to ${filePath}`, 'success');
-    else {
+    if (result.success) {
+      appendLogLine(`[PATHWAY] Successfully wrote to ${filePath}`, 'success');
+      observations.push({ kind: 'note', text: `WRITE_FILE succeeded: ${filePath} (${content.length} chars written).` });
+    } else {
       appendLogLine(`[PATHWAY] Failed to write ${filePath}: ${result.error}`, 'error');
       if (window.uiManager?.showToast) window.uiManager.showToast(`Failed to write ${filePath}`, 'error', 3000);
+      observations.push({ kind: 'note', text: `WRITE_FILE failed for ${filePath}: ${result.error || 'unknown error'}. Note: [WRITE_FILE] only writes inside the active workspace or @self/<app-file>.` });
     }
   }
 
-  // 1b. // File: path\n content
-  const fileAliasRegex = /\/\/\s*File:\s*([^\n]+)\n([\s\S]*?)(?=\n\/\/\s*File:|\n\[WRITE_FILE:|\n\[RUN_CMD|\n\[NOTIFY|\n\[SWITCH_TAB|\n\[RELOAD_CORE|\n\[SYNC_KEYS|\n\[THEME|\n\[PULSE|\n\[REPORT|\n\[CSS|\n\[UI_ADD|\n\[UI_EDIT|\n\[UI_DELETE|\n\[LAYOUT|\n\[CSS_OVERRIDE|\n\[EVOLVE_PROMPT|\n\[SELF_IMPROVE|\n\[UPDATE_DIRECTIVE|\n\[TOAST|\n\[CMD|\nINJECT_STYLE:|$)/g;
-  while ((match = fileAliasRegex.exec(text)) !== null) {
+  // 1a. [PATCH_FILE: path]<<<SEARCH\n...\n===\n...\n>>>REPLACE[/PATCH_FILE]
+  const patchRegex = /\[PATCH_FILE:\s*([^\]]+)\]([\s\S]*?)\[\/PATCH_FILE\]/g;
+  while ((match = patchRegex.exec(text)) !== null) {
     const filePath = match[1].trim();
-    let content = match[2].trim();
-    if (content.endsWith('```')) content = content.replace(/```$/, '').trim();
-    if (content.startsWith('```')) content = content.replace(/^```[a-z]*\n/, '').trim();
-    if (!(await approveAiAction('write', `${filePath}\n\n${previewOf(content)}`, filePath))) continue;
-    appendLogLine(`[PATHWAY] AI Writing File via alias: ${filePath}`, 'system');
-    let result = await window.ElectronAgent.writeWorkspaceFile({ relativePath: filePath, content });
-    if (!result.success) {
-      appendLogLine(`[PATHWAY] Retrying alias write to ${filePath}...`, 'system');
-      await new Promise(r => setTimeout(r, 500));
-      result = await window.ElectronAgent.writeWorkspaceFile({ relativePath: filePath, content });
+    const patchBody = match[2];
+    const hunks = [...patchBody.matchAll(/<<<SEARCH\r?\n([\s\S]*?)\r?\n===\r?\n([\s\S]*?)\r?\n>>>REPLACE/g)];
+    if (!hunks.length) {
+      observations.push({ kind: 'note', text: `PATCH_FILE failed for ${filePath}: no <<<SEARCH / === / >>>REPLACE blocks found.` });
+      continue;
     }
-    if (result.success) appendLogLine(`[PATHWAY] Successfully wrote to ${filePath}`, 'success');
-    else {
-      appendLogLine(`[PATHWAY] Failed to write ${filePath}: ${result.error}`, 'error');
-      if (window.uiManager?.showToast) window.uiManager.showToast(`Failed to write ${filePath}`, 'error', 3000);
+    if (!(await approveAiAction('write', `Patch ${filePath} (${hunks.length} hunk${hunks.length > 1 ? 's' : ''})\n\n${previewOf(patchBody)}`, filePath))) {
+      observations.push({ kind: 'note', text: `PATCH_FILE cancelled by user: ${filePath}` });
+      continue;
+    }
+    reportProgress(`Patching ${filePath}…`);
+    const cur = await window.ElectronAgent.aiReadFile?.(filePath).catch((e) => ({ error: e.message }));
+    if (!cur || cur.error || typeof cur.content !== 'string') {
+      observations.push({ kind: 'note', text: `PATCH_FILE failed reading ${filePath}: ${cur?.error || 'not found'}` });
+      continue;
+    }
+    let updated = cur.content;
+    let missed = 0;
+    for (const [, searchStr, replaceStr] of hunks) {
+      if (updated.includes(searchStr)) updated = updated.replace(searchStr, replaceStr);
+      else missed++;
+    }
+    if (missed > 0) {
+      observations.push({ kind: 'note', text: `PATCH_FILE failed for ${filePath}: ${missed} of ${hunks.length} SEARCH block(s) did not match current file contents. Read the file first.` });
+      continue;
+    }
+    const wr = await window.ElectronAgent.writeWorkspaceFile({ relativePath: filePath, content: updated });
+    if (wr?.success) {
+      appendLogLine(`[PATHWAY] Successfully patched ${filePath}`, 'success');
+      observations.push({ kind: 'note', text: `PATCH_FILE succeeded: ${filePath} (${hunks.length} hunk(s) applied).` });
+    } else {
+      appendLogLine(`[PATHWAY] Failed to patch ${filePath}: ${wr?.error}`, 'error');
+      observations.push({ kind: 'note', text: `PATCH_FILE failed writing ${filePath}: ${wr?.error || 'unknown error'}` });
     }
   }
 
-  // 2. [RUN_CMD: command] or [RUN_CMD] command
-  const cmdRegex = /\[RUN_CMD\][ \t]*([^\n]+)|\[RUN_CMD:?[ \t]*([^\]]+)\]/g;
-  while ((match = cmdRegex.exec(text)) !== null) {
-    const cmd = (match[1] || match[2]).trim();
-    if (!(await approveAiAction('command', cmd))) continue;
-    appendLogLine(`[PATHWAY] AI Executing Command: ${cmd}`, 'system');
-    try {
-      const result = await window.ElectronAgent.executeCliCommand(cmd);
-      if (result && !result.success) appendLogLine(`[PATHWAY] Command failed: ${result.error}`, 'error');
-    } catch (err) {
-      appendLogLine(`[PATHWAY] Command error: ${err.message}`, 'error');
+  // 1b. Plain-text "// File:" alias removed: ordinary code comments in markdown false-triggered file writes.
+
+  // 2. [RUN_CMD: command], [RUN_CMD]...[/RUN_CMD], or bare [RUN_CMD] command
+  // Uses balanced-bracket scanning so bash tests ([ -n "$D" ]), Python indexing (d['k']),
+  // and regex ([^"]*) never truncate mid-command. Multiple commands in one reply share ONE approval.
+  const cmdQueue = [];
+  const seenCmds = new Set();
+  for (const tag of extractBalancedTags(text, 'RUN_CMD')) {
+    let cmd = tag.body;
+    if (tag.bare) {
+      const lineEnd = text.indexOf('\n', tag.end);
+      cmd = text.slice(tag.end, lineEnd === -1 ? text.length : lineEnd).trim();
     }
-    window.uiManager?.registerCommand(cmd);
+    if (!cmd || seenCmds.has(cmd)) continue;
+    seenCmds.add(cmd);
+    cmdQueue.push(cmd);
+  }
+  if (cmdQueue.length) {
+    const batchDetail = describeApprovalBatch(cmdQueue.map((c) => ({ tag: 'RUN_CMD', detail: c })));
+    if (await approveAiAction('command', batchDetail)) {
+      for (const cmd of cmdQueue) {
+        reportProgress(`Running: ${cmd.replace(/\s+/g, ' ').slice(0, 56)}${cmd.length > 56 ? '…' : ''}`);
+        appendLogLine(`[PATHWAY] AI Executing Command: ${cmd}`, 'system');
+        try {
+          const result = await window.ElectronAgent.executeCliCommand(cmd);
+          if (result && !result.success) appendLogLine(`[PATHWAY] Command failed: ${result.error || `exit ${result.code}`}`, 'error');
+          observations.push({ kind: 'command', cmd, ok: !!result?.success, code: result?.code, error: result?.error, output: result?.output });
+        } catch (err) {
+          appendLogLine(`[PATHWAY] Command error: ${err.message}`, 'error');
+          observations.push({ kind: 'command', cmd, ok: false, error: err.message });
+        }
+        window.uiManager?.registerCommand(cmd);
+      }
+    } else {
+      observations.push({ kind: 'note', text: `User cancelled execution of ${cmdQueue.length} command(s).` });
+    }
   }
 
-  // 2b. REPAIR_COMMAND: command (plain-text alias)
-  const repairRegex = /REPAIR_COMMAND:\s*([^\n]+)/g;
-  while ((match = repairRegex.exec(text)) !== null) {
-    const cmd = match[1].trim();
+  // 2c. [WEB_SEARCH: query] and [READ_URL: url]: read-only, no approval; results go back to the AI.
+  const searchRegex = /\[WEB_SEARCH:?\s*([^\]]+)\]/g;
+  while ((match = searchRegex.exec(text)) !== null && observations.length < 8) {
+    const query = match[1].trim();
+    appendLogLine(`[WEB] Searching: ${query}`, 'system');
+    const r = await window.ElectronAgent.webSearch?.(query).catch((e) => ({ success: false, error: e.message }));
+    observations.push(r?.success ? { kind: 'search', query, results: r.results || [] } : { kind: 'search', query, error: r?.error || 'Search is not available here.' });
+  }
+  // [REMIND: when | message], [REMINDERS], [CANCEL_REMINDER: id]: kept on the server; the answer goes back to the AI.
+  const remindRegex = /\[REMIND:\s*([^|\]]+)\|\s*([^\]]+)\]/g;
+  while ((match = remindRegex.exec(text)) !== null && observations.length < 8) {
+    const r = await window.ElectronAgent.addReminder?.(match[1].trim(), match[2].trim()).catch((e) => ({ success: false, error: e.message }));
+    const note = r?.success ? `Reminder set: ${r.text}` : `Reminder not set: ${r?.error || 'not available here.'}`;
+    appendLogLine(`[REMINDER] ${note}`, r?.success ? 'success' : 'warning');
+    if (r?.success) window.uiManager?.showToast(`⏰ ${r.text}`, 'success', 4000);
+    observations.push({ kind: 'note', text: note });
+  }
+  if (/\[REMINDERS\]/.test(text)) {
+    const r = await window.ElectronAgent.listReminders?.().catch(() => null);
+    observations.push({ kind: 'note', text: r?.success ? (r.items.length ? `Reminders:\n${r.items.join('\n')}` : 'No reminders set.') : 'Reminders are not available here.' });
+  }
+  const cancelRegex = /\[CANCEL_REMINDER:\s*#?(\d+)\s*\]/g;
+  while ((match = cancelRegex.exec(text)) !== null) {
+    const r = await window.ElectronAgent.cancelReminder?.(Number(match[1])).catch(() => null);
+    observations.push({ kind: 'note', text: r?.success ? `Reminder #${match[1]} cancelled.` : `No reminder #${match[1]}.` });
+  }
+
+  // [MAKE_FOLDER: name], [DOWNLOAD: url | folder], [OPEN_FOLDER: name], [DOWNLOADS]: the downloads
+  // folder on the server (downloads.js). Folders first, so one reply can make a folder and fill it.
+  const mkdirRegex = /\[MAKE_FOLDER:\s*([^\]]+)\]/g;
+  while ((match = mkdirRegex.exec(text)) !== null && observations.length < 8) {
+    const r = await window.ElectronAgent.createDownloadFolder?.(match[1].trim()).catch((e) => ({ success: false, error: e.message }));
+    const note = r?.success ? `Folder ${r.existed ? 'already there' : 'made'}: Downloads/${r.folder}` : `Folder not made: ${r?.error || 'not available here.'}`;
+    appendLogLine(`[DOWNLOADS] ${note}`, r?.success ? 'success' : 'warning');
+    if (r?.success) refreshDownloadsTab(r.folder);
+    observations.push({ kind: 'note', text: note });
+  }
+  const dlRegex = /\[DOWNLOAD:\s*([^\]|]+?)\s*(?:\|\s*([^\]]*))?\]/g;
+  const dlItems = [];
+  while ((match = dlRegex.exec(text)) !== null && dlItems.length < 5) dlItems.push({ url: match[1].trim(), folder: (match[2] || '').trim() });
+  if (dlItems.length) {
+    const detail = describeApprovalBatch(dlItems.map((d) => ({ tag: 'DOWNLOAD', detail: `${d.url}\n→ Downloads/${d.folder}` })));
+    if (await approveAiAction('download', detail)) {
+      for (const d of dlItems) {
+        const r = await window.ElectronAgent.startDownload?.(d.url, d.folder).catch((e) => ({ success: false, error: e.message }));
+        const note = r?.success ? `Download #${r.item.id} started into Downloads/${r.item.folder}; its progress shows in the Downloads tab.` : `Download not started (${d.url}): ${r?.error || 'not available here.'}`;
+        appendLogLine(`[DOWNLOADS] ${note}`, r?.success ? 'system' : 'warning');
+        if (r?.success) { window.uiManager?.showToast(`⬇️ Downloading into ${r.item.folder || 'Downloads'}…`, 'info', 3000); showDownloadsFolder(r.item.folder); }
+        observations.push({ kind: 'note', text: note });
+      }
+    } else observations.push({ kind: 'note', text: 'The user cancelled the download.' });
+  }
+  const openFolderRegex = /\[OPEN_FOLDER:\s*([^\]]*)\]/g;
+  while ((match = openFolderRegex.exec(text)) !== null && observations.length < 8) {
+    const folder = match[1].trim();
+    const r = await window.ElectronAgent.listDownloadFolder?.(folder).catch((e) => ({ success: false, error: e.message }));
+    if (r?.success) {
+      openDownloadsTab(r.folder);
+      const lines = r.entries.slice(0, 60).map((e) => (e.type === 'folder' ? `📁 ${e.name}/` : `${e.name} (${formatDlBytes(e.size)})`));
+      observations.push({ kind: 'note', text: `Downloads/${r.folder} (${r.entries.length} items):\n${lines.join('\n') || '(empty)'}` });
+    } else observations.push({ kind: 'note', text: `Folder not opened: ${r?.error || 'not available here.'}` });
+  }
+  if (/\[DOWNLOADS\]/.test(text)) {
+    const r = await window.ElectronAgent.listDownloads?.().catch(() => null);
+    observations.push({ kind: 'note', text: r?.success ? (r.items.length ? `Downloads:\n${r.items.map(describeDownload).join('\n')}` : 'No downloads yet.') : 'Downloads are not available here.' });
+  }
+
+  const readRegex = /\[READ_URL:?\s*([^\]\s]+)\s*\]/g;
+  while ((match = readRegex.exec(text)) !== null && observations.length < 8) {
+    const url = match[1].trim();
+    appendLogLine(`[WEB] Reading: ${url}`, 'system');
+    const r = await window.ElectronAgent.readUrl?.(url).catch((e) => ({ success: false, error: e.message }));
+    observations.push(r?.success ? { kind: 'page', url: r.url, title: r.title, text: r.text } : { kind: 'page', url, error: r?.error || 'Reading pages is not available here.' });
+  }
+
+  // [SCREENSHOT] (once per reply, asks first), [VIEW_IMAGE: path] and [READ_FILE: path]: what they
+  // return goes back to the AI; pictures ride along with the [RESULTS] message (screen-tools.js).
+  if (/\[SCREENSHOT(?::[^\]]*)?\]/.test(text)) {
+    if (await approveAiAction('screenshot', 'Jarrod captures your screen and sends the picture to the AI engine with its next message.')) {
+      const r = await window.ElectronAgent.takeScreenshot?.().catch((e) => ({ success: false, error: e.message }));
+      if (r?.success) {
+        appendLogLine(`[SCREEN] Screenshot taken: ${r.path}`, 'success');
+        window.uiManager?.showToast('📸 Screenshot taken', 'success', 2500);
+        observations.push({ kind: 'image', label: `Screenshot (saved as ${r.path})`, image: { mimeType: r.mimeType, data: r.data, name: r.name, type: 'image' } });
+      } else observations.push({ kind: 'image', label: 'Screenshot', error: r?.error || 'Screenshots are not available here.' });
+    } else observations.push({ kind: 'note', text: 'The user did not allow the screenshot.' });
+  }
+  if (/\[SCREENSHOTS\]/.test(text)) {
+    const r = await window.ElectronAgent.listScreenshots?.().catch(() => null);
+    observations.push({ kind: 'note', text: r?.success ? (r.items.length ? `Saved screenshots (newest first; open one with [VIEW_IMAGE: screenshots/NAME]):\n${r.items.map((i) => `screenshots/${i.name}`).join('\n')}` : 'No screenshots saved yet.') : 'Screenshots are not available here.' });
+  }
+  const viewRegex = /\[VIEW_IMAGE:\s*([^\]]+)\]/g;
+  let viewed = 0;
+  while ((match = viewRegex.exec(text)) !== null && viewed < 3) {
+    const p = match[1].trim();
+    viewed++;
+    const r = await window.ElectronAgent.readImageFile?.(p).catch((e) => ({ success: false, error: e.message }));
+    observations.push(r?.success ? { kind: 'image', label: `Image ${p}`, image: { mimeType: r.mimeType, data: r.data, name: r.name, type: 'image' } } : { kind: 'image', label: `Image ${p}`, error: r?.error || 'Images are not available here.' });
+  }
+  const readFileRegex = /\[READ_FILE:\s*([^\]]+)\]/g;
+  while ((match = readFileRegex.exec(text)) !== null && observations.length < 8) {
+    const p = match[1].trim();
+    appendLogLine(`[PATHWAY] AI Reading File: ${p}`, 'system');
+    const r = await window.ElectronAgent.aiReadFile?.(p).catch((e) => ({ error: e.message }));
+    observations.push(r && !r.error && typeof r.content === 'string' ? { kind: 'file', path: p, content: r.content, size: r.size } : { kind: 'file', path: p, error: r?.error || 'Reading files is not available here.' });
+  }
+
+  // 2b. [REPAIR_COMMAND: command] (balanced brackets, bracketed tag only)
+  for (const tag of extractBalancedTags(text, 'REPAIR_COMMAND')) {
+    const cmd = tag.body;
     if (cmd && (await approveAiAction('command', cmd))) {
       appendLogLine(`[PATHWAY] AI Executing Repair Command: ${cmd}`, 'system');
       try {
         const result = await window.ElectronAgent.executeCliCommand(cmd);
         if (result && !result.success) appendLogLine(`[PATHWAY] Repair command failed: ${result.error}`, 'error');
+        observations.push({ kind: 'command', cmd, ok: !!result?.success, code: result?.code, error: result?.error, output: result?.output });
       } catch (err) {
         appendLogLine(`[PATHWAY] Repair command error: ${err.message}`, 'error');
+        observations.push({ kind: 'command', cmd, ok: false, error: err.message });
       }
       window.uiManager?.registerCommand(cmd);
     }
@@ -2065,7 +2875,7 @@ async function processAgentPathways(text) {
     if (tab === 'settings') target = 'config';
     if (tab === 'terminal') target = 'logs';
 
-    const btn = document.querySelector(`.tab[data-tab="${target}"]`);
+    const btn = Array.from(document.querySelectorAll('.tab[data-tab]')).find((b) => b.dataset.tab === target);
     if (btn) {
       appendLogLine(`[PATHWAY] AI Switching Tab: ${target}`, 'system');
       btn.click();
@@ -2076,14 +2886,25 @@ async function processAgentPathways(text) {
   const notifyRegex = /\[NOTIFY\][ \t]*([^\n]+)|\[NOTIFY:?[ \t]*([^\]]+)\]/g;
   while ((match = notifyRegex.exec(text)) !== null) {
     const msg = (match[1] || match[2]).trim();
-    if (Notification.permission === "granted") {
-      new Notification("Jarrod Agent", { body: msg, icon: 'logo.png' });
-    } else if (Notification.permission !== "denied") {
-      Notification.requestPermission().then(permission => {
-        if (permission === "granted") new Notification("Jarrod Agent", { body: msg, icon: 'logo.png' });
-      });
-    }
-    appendLogLine(`[PATHWAY] AI Notification: ${msg}`, 'system');
+    // The phone first (Jarrod on Termux, or a linked phone via ADB/Termux); the browser's own pop-up otherwise.
+    const browserNotice = () => {
+      if (typeof Notification === 'undefined') return;
+      if (Notification.permission === "granted") {
+        new Notification("Jarrod Agent", { body: msg, icon: 'logo.png' });
+      } else if (Notification.permission !== "denied") {
+        Notification.requestPermission().then(permission => {
+          if (permission === "granted") new Notification("Jarrod Agent", { body: msg, icon: 'logo.png' });
+        });
+      }
+    };
+    const toPhone = window.ElectronAgent?.notifyDevice;
+    let sent = false;
+    try {
+      sent = toPhone ? !!(await Promise.resolve(toPhone('Jarrod', msg))) : false;
+    } catch { sent = false; }
+    if (!sent) browserNotice();
+    appendLogLine(`[PATHWAY] AI Notification${sent ? ' (sent to your phone)' : ''}: ${msg}`, 'system');
+    observations.push({ kind: 'note', text: sent ? `Notification delivered to phone: "${msg}"` : `Notification shown locally (phone delivery unavailable): "${msg}"` });
   }
 
   // 5. [RELOAD_CORE]
@@ -2112,16 +2933,21 @@ async function processAgentPathways(text) {
     }
   }
 
-  // 7. [THEME: light|dark|...] or [THEME] light
+  // 7. [THEME: light|dark|neon|aurora|magma|deepsea|mono|cosmos|matrix|retro] or [THEME] light
   const themeRegex = /\[THEME\][ \t]*([^\n]+)|\[THEME:?[ \t]*([^\]]+)\]/g;
   while ((match = themeRegex.exec(text)) !== null) {
-    const mode = (match[1] || match[2]).trim().toLowerCase();
-    const namedThemes = ['neon', 'aurora', 'magma', 'deepsea', 'mono', 'cosmos', 'matrix'];
+    const rawMode = (match[1] || match[2]).trim().toLowerCase();
+    const themeAliases = { '90s': 'retro', '90s-retro': 'retro', terminal: 'retro', crt: 'retro', green: 'matrix' };
+    const mode = themeAliases[rawMode] || rawMode;
+    const namedThemes = ['neon', 'aurora', 'magma', 'deepsea', 'mono', 'cosmos', 'matrix', 'retro'];
     if (mode === 'light') {
+      uiManager.clearThemeBlockingStyles?.();
       document.body.classList.add('light-mode');
       uiManager.setTheme('light');
       appendLogLine(`[PATHWAY] Light mode activated`, 'success');
+      observations.push({ kind: 'note', text: 'Theme switched cleanly to light mode (conflicting CSS overrides cleared).' });
     } else if (mode === 'dark') {
+      uiManager.clearThemeBlockingStyles?.();
       document.body.classList.remove('light-mode');
       if (uiManager.state.theme === 'light') {
         uiManager.setTheme('neon');
@@ -2129,13 +2955,17 @@ async function processAgentPathways(text) {
         uiManager.applyTheme(uiManager.state.theme);
       }
       appendLogLine(`[PATHWAY] Dark mode restored`, 'success');
+      observations.push({ kind: 'note', text: `Theme switched cleanly to dark mode (${uiManager.state.theme || 'neon'}).` });
     } else if (namedThemes.includes(mode)) {
+      uiManager.clearThemeBlockingStyles?.();
       document.body.classList.remove('light-mode');
       uiManager.setTheme(mode);
       window.uiManager?.showToast(`Theme: ${mode.toUpperCase()}`, 'info', 2000);
       appendLogLine(`[PATHWAY] Theme switched to ${mode.toUpperCase()}`, 'success');
+      observations.push({ kind: 'note', text: `Theme switched cleanly to ${mode}.` });
     } else {
-      appendLogLine(`[PATHWAY] Unknown theme: ${mode}`, 'warning');
+      appendLogLine(`[PATHWAY] Unknown theme: ${rawMode}`, 'warning');
+      observations.push({ kind: 'note', text: `Unknown theme "${rawMode}". Available themes: light, dark, neon, aurora, magma, deepsea, mono, cosmos, matrix, retro.` });
     }
   }
 
@@ -2177,29 +3007,35 @@ async function processAgentPathways(text) {
     });
   }
 
-  // 9. Page styles: [CSS: styles] (colon optional), INJECT_STYLE: styles (plain-text
+  // 9. Page styles: [CSS: styles], [CSS]...[/CSS], INJECT_STYLE: styles (plain-text
   // alias), [LAYOUT: breakpoint, jsonRules] and [CSS_OVERRIDE: selector, jsonRules, priority].
-  // (CSS(?!_) so [CSS_OVERRIDE:] is not also read as a [CSS:] tag.)
   // Page-wide CSS can hide or relabel anything, so the user sees it first: every style
   // change in this reply is listed in ONE approval and applied together, or not at all.
   const styleItems = [];
-  const cssRegex = /\[CSS(?!_):?\s*([\s\S]*?)\](?=\s*$|\s*\n\[|\s*\nINJECT_STYLE:|\s*\n\/\/|\s*$)/gm;
-  const injectRegex = /INJECT_STYLE:\s*([\s\S]*?)(?=\n\n|\n\[|$)/g;
-  for (const [regex, tag] of [[cssRegex, 'CSS'], [injectRegex, 'INJECT_STYLE']]) {
-    while ((match = regex.exec(text)) !== null) {
-      const styles = match[1].trim();
-      if (!styles) continue;
-      styleItems.push({ tag, detail: styles, apply: () => {
-        appendLogLine(`[PATHWAY] AI Applying Dynamic Styles...`, 'system');
-        appendStyleSheet(styles);
-      } });
-    }
+  for (const tag of extractBalancedTags(text, 'CSS')) {
+    const styles = tag.body;
+    if (!styles) continue;
+    styleItems.push({ tag: 'CSS', detail: styles, apply: () => {
+      appendLogLine(`[PATHWAY] AI Applying Dynamic Styles...`, 'system');
+      appendStyleSheet(styles);
+    } });
   }
-  const layoutRegex = /\[LAYOUT:\s*([\w.]+),\s*(\{[\s\S]*?\})\]/g;
-  while ((match = layoutRegex.exec(text)) !== null) {
-    const breakpoint = match[1].trim();
+  const injectRegex = /INJECT_STYLE:\s*([\s\S]*?)(?=\n\n|\n\[|$)/g;
+  while ((match = injectRegex.exec(text)) !== null) {
+    const styles = match[1].trim();
+    if (!styles) continue;
+    styleItems.push({ tag: 'INJECT_STYLE', detail: styles, apply: () => {
+      appendLogLine(`[PATHWAY] AI Applying Dynamic Styles...`, 'system');
+      appendStyleSheet(styles);
+    } });
+  }
+  for (const tag of extractBalancedTags(text, 'LAYOUT')) {
+    const comma = tag.body.indexOf(',');
+    if (comma < 0) continue;
+    const breakpoint = tag.body.slice(0, comma).trim();
+    const jsonPart = tag.body.slice(comma + 1).trim();
     try {
-      const rules = JSON.parse(match[2]);
+      const rules = JSON.parse(jsonPart);
       styleItems.push({ tag: 'LAYOUT', detail: `@media (max-width: ${breakpoint})\n${JSON.stringify(rules, null, 2)}`, apply: () => {
         uiManager.addResponsiveRule(breakpoint, rules);
         appendLogLine(`[PATHWAY] AI Added responsive rule @ ${breakpoint}`, 'success');
@@ -2208,12 +3044,22 @@ async function processAgentPathways(text) {
       appendLogLine(`[PATHWAY] LAYOUT parse error: ${e.message}`, 'error');
     }
   }
-  const cssOverrideRegex = /\[CSS_OVERRIDE:\s*([^,{}]+),\s*(\{[\s\S]*?\})(?:,\s*(\d+))?\]/g;
-  while ((match = cssOverrideRegex.exec(text)) !== null) {
-    const selector = match[1].trim();
+  for (const tag of extractBalancedTags(text, 'CSS_OVERRIDE')) {
+    const body = tag.body;
+    const braceStart = body.indexOf('{');
+    const braceEnd = body.lastIndexOf('}');
+    if (braceStart < 0 || braceEnd < braceStart) {
+      appendLogLine(`[PATHWAY] CSS_OVERRIDE parse error: missing JSON object`, 'error');
+      continue;
+    }
+    const selector = body.slice(0, braceStart).replace(/,\s*$/, '').trim();
+    const jsonPart = body.slice(braceStart, braceEnd + 1);
+    const prioRaw = body.slice(braceEnd + 1).replace(/^\s*,\s*/, '').trim().toLowerCase();
+    const priority = prioRaw === 'important' || prioRaw === 'high' ? 100
+      : (/^\d+$/.test(prioRaw) ? parseInt(prioRaw, 10) : 10);
+    if (!selector) continue;
     try {
-      const rules = JSON.parse(match[2]);
-      const priority = match[3] ? parseInt(match[3], 10) : 10;
+      const rules = JSON.parse(jsonPart);
       styleItems.push({ tag: 'CSS_OVERRIDE', detail: `${selector} ${JSON.stringify(rules, null, 2)}`, apply: () => {
         uiManager.addCSSOverride(selector, rules, priority);
         appendLogLine(`[PATHWAY] AI Added CSS override for "${selector}" (priority ${priority})`, 'success');
@@ -2226,20 +3072,24 @@ async function processAgentPathways(text) {
     for (const item of styleItems) {
       try { item.apply(); } catch (e) { appendLogLine(`[PATHWAY] ${item.tag} apply error: ${e.message}`, 'error'); }
     }
+    observations.push({ kind: 'note', text: `Applied ${styleItems.length} style change(s) successfully.` });
   }
 
   // 10. [UI_ADD: type, zone, jsonProps]
-  const uiAddRegex = /\[UI_ADD:\s*(\w+),\s*([\w-]+),\s*(\{[\s\S]*?\})\]/g;
-  while ((match = uiAddRegex.exec(text)) !== null) {
-    const type = match[1].trim();
-    const zone = match[2].trim();
+  for (const tag of extractBalancedTags(text, 'UI_ADD')) {
+    const mUi = tag.body.match(/^(\w+)\s*,\s*([\w-]+)\s*,\s*(\{[\s\S]*\})$/);
+    if (!mUi) continue;
+    const type = mUi[1].trim();
+    const zone = mUi[2].trim();
     try {
-      const props = JSON.parse(match[3]);
+      const props = JSON.parse(mUi[3]);
       const comp = uiManager.addComponent(type, zone, props);
       if (comp) {
         appendLogLine(`[PATHWAY] AI Added ${type} component to ${zone} (id: ${comp.id})`, 'success');
+        observations.push({ kind: 'note', text: `UI_ADD succeeded: added ${type} to ${zone} (id: ${comp.id}).` });
       } else {
         appendLogLine(`[PATHWAY] Failed to add ${type} to ${zone}: invalid zone or type`, 'error');
+        observations.push({ kind: 'note', text: `UI_ADD failed: invalid zone "${zone}" or type "${type}".` });
       }
     } catch (e) {
       appendLogLine(`[PATHWAY] UI_ADD parse error: ${e.message}`, 'error');
@@ -2247,11 +3097,12 @@ async function processAgentPathways(text) {
   }
 
   // 11. [UI_EDIT: id, jsonProps]
-  const uiEditRegex = /\[UI_EDIT:\s*([\w-]+),\s*(\{[\s\S]*?\})\]/g;
-  while ((match = uiEditRegex.exec(text)) !== null) {
-    const id = match[1].trim();
+  for (const tag of extractBalancedTags(text, 'UI_EDIT')) {
+    const mEdit = tag.body.match(/^([\w-]+)\s*,\s*(\{[\s\S]*\})$/);
+    if (!mEdit) continue;
+    const id = mEdit[1].trim();
     try {
-      const props = JSON.parse(match[2]);
+      const props = JSON.parse(mEdit[2]);
       const comp = uiManager.editComponent(id, props);
       if (comp) {
         appendLogLine(`[PATHWAY] AI Edited component ${id}`, 'success');
@@ -2280,8 +3131,9 @@ async function processAgentPathways(text) {
   // 15. Directives: [EVOLVE_PROMPT: agentId, prompt_text] and [UPDATE_DIRECTIVE: directive]
   // (applied in step 17) change the agent's future instructions. All of them in this
   // reply are listed in ONE approval, all or none.
-  const evolvePromptRegex = /\[EVOLVE_PROMPT:\s*([\w-]+),\s*([\s\S]*?)\](?=\s*$|\s*\n\[|\s*\nINJECT_STYLE:|\s*\n\/\/|\s*$)/gm;
-  const newPrompts = [...text.matchAll(evolvePromptRegex)].map(m => m[2].trim());
+  const newPrompts = extractBalancedTags(text, 'EVOLVE_PROMPT')
+    .map(t => { const c = t.body.indexOf(','); return c >= 0 ? t.body.slice(c + 1).trim() : ''; })
+    .filter(Boolean);
   const directives = [...text.matchAll(/\[UPDATE_DIRECTIVE:?\s*([^\]]+)\]/g)].map(m => m[1].trim());
   const directiveItems = [
     ...newPrompts.map(p => ({ tag: 'EVOLVE_PROMPT', detail: `Replace the agent's system prompt with:\n\n${p}` })),
@@ -2340,12 +3192,25 @@ async function processAgentPathways(text) {
   while ((match = opencodeEditRegex.exec(text)) !== null) {
     const filePath = match[1].trim();
     const content = match[2].trim();
-    if (!(await approveAiAction('write', `${filePath}\n\n${previewOf(content)}`, filePath))) continue;
+    if (!(await approveAiAction('write', `${filePath}\n\n${previewOf(content)}`, filePath))) {
+      observations.push({ kind: 'note', text: `OPENCODE_EDIT cancelled by user: ${filePath}` });
+      continue;
+    }
+    reportProgress(`Editing ${filePath}…`);
     appendLogLine('[PATHWAY] AI Editing file via OpenCode: ' + filePath, 'system');
     try {
-      await window.ElectronAgent?.writeWorkspaceFile({ relativePath: filePath, content });
-      appendLogLine('[PATHWAY] File edited via OpenCode', 'success');
-    } catch (e) { appendLogLine('[PATHWAY] OpenCode edit failed: ' + e.message, 'error'); }
+      const wr = await window.ElectronAgent?.writeWorkspaceFile({ relativePath: filePath, content });
+      if (wr?.success) {
+        appendLogLine('[PATHWAY] File edited via OpenCode', 'success');
+        observations.push({ kind: 'note', text: `OPENCODE_EDIT succeeded: ${filePath} (${content.length} chars).` });
+      } else {
+        appendLogLine('[PATHWAY] OpenCode edit failed: ' + (wr?.error || 'unknown error'), 'error');
+        observations.push({ kind: 'note', text: `OPENCODE_EDIT failed for ${filePath}: ${wr?.error || 'unknown error'}` });
+      }
+    } catch (e) {
+      appendLogLine('[PATHWAY] OpenCode edit failed: ' + e.message, 'error');
+      observations.push({ kind: 'note', text: `OPENCODE_EDIT error for ${filePath}: ${e.message}` });
+    }
   }
   // Simple [OPENCODE_EDIT] without closing tag
   if (text.includes('[OPENCODE_EDIT') && !text.match(/\[OPENCODE_EDIT:/)) {
@@ -2358,11 +3223,13 @@ async function processAgentPathways(text) {
   const monitorRegex = /\[MONITOR:?\s*([^\]]+)\]/g;
   while ((match = monitorRegex.exec(text)) !== null) {
     const resource = match[1].trim().toLowerCase();
+    reportProgress(`Monitoring ${resource}…`);
     appendLogLine(`[PATHWAY] AI Requesting System Monitor: ${resource}`, 'system');
     try {
       const result = await window.ElectronAgent.systemMonitor(resource);
       if (result.error) {
         appendLogLine(`[PATHWAY] Monitor error: ${result.error}`, 'error');
+        observations.push({ kind: 'note', text: `MONITOR ${resource} error: ${result.error}` });
       } else {
         let summary = '';
         switch (resource) {
@@ -2372,62 +3239,88 @@ async function processAgentPathways(text) {
           case 'network': summary = `Network: ${result.online ? 'Online' : 'Offline'}${result.latencyMs ? ` (${result.latencyMs}ms)` : ''} — ${result.interfaces?.length || 0} interfaces`; break;
           case 'uptime': summary = `Uptime: ${result.formatted}`; break;
           case 'processes': summary = `Processes: ${result.count} running`; break;
+          default: summary = `${resource}: ${JSON.stringify(result).slice(0, 200)}`;
         }
         appendLogLine(`[PATHWAY] ${summary}`, 'success');
         window.uiManager?.showToast(summary, 'info', 4000);
+        observations.push({ kind: 'note', text: summary });
       }
-    } catch (e) { appendLogLine(`[PATHWAY] Monitor failed: ${e.message}`, 'error'); }
+    } catch (e) {
+      appendLogLine(`[PATHWAY] Monitor failed: ${e.message}`, 'error');
+      observations.push({ kind: 'note', text: `MONITOR ${resource} failed: ${e.message}` });
+    }
   }
 
   // 18. [BACKUP] or [BACKUP: optional_path]
   const backupRegex = /\[BACKUP:?\s*([^\]]*)\]/g;
   while ((match = backupRegex.exec(text)) !== null) {
     const targetPath = match[1]?.trim() || null;
-    if (!(await approveAiAction('backup', `Copies ${targetPath || 'the whole workspace'} into backups/ (node_modules, .git and *.log left out).`))) continue;
+    if (!(await approveAiAction('backup', `Copies ${targetPath || 'the whole workspace'} into backups/ (node_modules, .git and *.log left out).`))) {
+      observations.push({ kind: 'note', text: 'Backup cancelled by user.' });
+      continue;
+    }
+    reportProgress('Creating backup…');
     appendLogLine('[PATHWAY] AI Initiating Workspace Backup...', 'system');
     try {
       const result = await window.ElectronAgent.workspaceBackup(targetPath);
       if (result.success) {
         appendLogLine(`[PATHWAY] Backup created: ${result.name}`, 'success');
         window.uiManager?.showToast(`Backup saved: ${result.name}`, 'success', 3000);
+        observations.push({ kind: 'note', text: `Backup created: ${result.name}` });
       } else {
         appendLogLine(`[PATHWAY] Backup failed: ${result.error}`, 'error');
+        observations.push({ kind: 'note', text: `Backup failed: ${result.error}` });
       }
-    } catch (e) { appendLogLine(`[PATHWAY] Backup failed: ${e.message}`, 'error'); }
+    } catch (e) {
+      appendLogLine(`[PATHWAY] Backup failed: ${e.message}`, 'error');
+      observations.push({ kind: 'note', text: `Backup failed: ${e.message}` });
+    }
   }
 
   // 19. [SCAN: pattern] or [SCAN] (full analysis)
   const scanRegex = /\[SCAN:?\s*([^\]]+)\]/g;
   while ((match = scanRegex.exec(text)) !== null) {
     const pattern = match[1].trim();
+    reportProgress(`Scanning for "${pattern}"…`);
     appendLogLine(`[PATHWAY] AI Scanning Code for: "${pattern}"`, 'system');
     try {
       const result = await window.ElectronAgent.codeScan(pattern);
       if (result.success && result.results?.length > 0) {
         appendLogLine(`[PATHWAY] Found ${result.results.length} matches:`, 'success');
-        result.results.slice(0, 10).forEach(r => {
-          appendLogLine(`  ${r.file}:${r.line} — ${r.content}`, 'system');
-        });
+        const lines = result.results.slice(0, 15).map(r => `${r.file}:${r.line} — ${r.content}`);
+        lines.slice(0, 10).forEach(l => appendLogLine(`  ${l}`, 'system'));
+        observations.push({ kind: 'note', text: `SCAN "${pattern}" (${result.results.length} matches):\n${lines.join('\n')}` });
       } else {
         appendLogLine('[PATHWAY] No matches found', 'system');
+        observations.push({ kind: 'note', text: `SCAN "${pattern}": no matches found.` });
       }
-    } catch (e) { appendLogLine(`[PATHWAY] Scan failed: ${e.message}`, 'error'); }
+    } catch (e) {
+      appendLogLine(`[PATHWAY] Scan failed: ${e.message}`, 'error');
+      observations.push({ kind: 'note', text: `SCAN "${pattern}" failed: ${e.message}` });
+    }
   }
   // [SCAN] without args — full analysis
   if (text.includes('[SCAN]') && !text.match(/\[SCAN:/)) {
+    reportProgress('Analyzing codebase…');
     appendLogLine('[PATHWAY] AI Running Full Code Analysis...', 'system');
     try {
       const result = await window.ElectronAgent.codeScan();
       if (result.success && result.results?.[0]) {
         const s = result.results[0];
-        appendLogLine(`[PATHWAY] Code Analysis: ${s.files} files, ${s.lines} lines, ${s.todos} TODOs, ${s.size}`, 'success');
+        const summary = `Code Analysis: ${s.files} files, ${s.lines} lines, ${s.todos} TODOs, ${s.size}`;
+        appendLogLine(`[PATHWAY] ${summary}`, 'success');
         window.uiManager?.showToast(`Code: ${s.files} files, ${s.lines} lines`, 'info', 4000);
+        observations.push({ kind: 'note', text: summary });
       }
-    } catch (e) { appendLogLine(`[PATHWAY] Analysis failed: ${e.message}`, 'error'); }
+    } catch (e) {
+      appendLogLine(`[PATHWAY] Analysis failed: ${e.message}`, 'error');
+      observations.push({ kind: 'note', text: `Code Analysis failed: ${e.message}` });
+    }
   }
 
   // 20. [SECURITY]
   if (text.includes('[SECURITY]')) {
+    reportProgress('Running security audit…');
     appendLogLine('[PATHWAY] AI Running Security Audit...', 'system');
     try {
       const result = await window.ElectronAgent.securityAudit();
@@ -2435,65 +3328,101 @@ async function processAgentPathways(text) {
         if (result.findings.length === 0) {
           appendLogLine('[PATHWAY] Security: All clear — no findings', 'success');
           window.uiManager?.showToast('Security: All clear', 'success', 3000);
+          observations.push({ kind: 'note', text: 'Security Audit: All clear — 0 findings.' });
         } else {
           appendLogLine(`[PATHWAY] Security: ${result.findings.length} findings`, 'warning');
+          const lines = result.findings.slice(0, 20).map(f => `[${f.severity}] [${f.type}] ${f.details}`);
           result.findings.forEach(f => {
             const icon = f.severity === 'warning' ? '⚠️' : 'ℹ️';
             appendLogLine(`  ${icon} [${f.type}] ${f.details}`, f.severity === 'warning' ? 'warning' : 'system');
           });
+          observations.push({ kind: 'note', text: `Security Audit (${result.findings.length} findings):\n${lines.join('\n')}` });
         }
       }
-    } catch (e) { appendLogLine(`[PATHWAY] Security audit failed: ${e.message}`, 'error'); }
+    } catch (e) {
+      appendLogLine(`[PATHWAY] Security audit failed: ${e.message}`, 'error');
+      observations.push({ kind: 'note', text: `Security audit failed: ${e.message}` });
+    }
   }
 
   // 21. [DEPLOY: command] or [DEPLOY]
   const deployRegex = /\[DEPLOY:?\s*([^\]]+)\]/g;
   while ((match = deployRegex.exec(text)) !== null) {
     const command = match[1].trim();
-    if (!(await approveAiAction('deploy', command))) continue;
+    if (!(await approveAiAction('deploy', command))) {
+      observations.push({ kind: 'note', text: `Deploy cancelled: ${command}` });
+      continue;
+    }
+    reportProgress(`Deploying: ${command}…`);
     appendLogLine(`[PATHWAY] AI Deploying: ${command}`, 'system');
     try {
       const result = await window.ElectronAgent.deployProject(null, command);
       if (result.success) {
         appendLogLine('[PATHWAY] Deploy succeeded', 'success');
         window.uiManager?.showToast('Deploy complete', 'success', 3000);
+        observations.push({ kind: 'note', text: `Deploy succeeded: ${command}` });
       } else {
         appendLogLine(`[PATHWAY] Deploy failed (code ${result.code})`, 'error');
+        observations.push({ kind: 'note', text: `Deploy failed (code ${result.code}): ${result.error || ''}` });
       }
-    } catch (e) { appendLogLine(`[PATHWAY] Deploy failed: ${e.message}`, 'error'); }
+    } catch (e) {
+      appendLogLine(`[PATHWAY] Deploy failed: ${e.message}`, 'error');
+      observations.push({ kind: 'note', text: `Deploy failed: ${e.message}` });
+    }
   }
   if (text.includes('[DEPLOY]') && !text.match(/\[DEPLOY:/) && (await approveAiAction('deploy', "the project's configured build command"))) {
+    reportProgress('Deploying project…');
     appendLogLine('[PATHWAY] AI Deploying project (build command)...', 'system');
     try {
       const result = await window.ElectronAgent.deployProject();
       if (result.success) {
         appendLogLine('[PATHWAY] Deploy succeeded', 'success');
         window.uiManager?.showToast('Deploy complete', 'success', 3000);
+        observations.push({ kind: 'note', text: 'Project build/deploy succeeded.' });
+      } else {
+        observations.push({ kind: 'note', text: `Project build/deploy failed (code ${result?.code}).` });
       }
-    } catch (e) { appendLogLine(`[PATHWAY] Deploy failed: ${e.message}`, 'error'); }
+    } catch (e) {
+      appendLogLine(`[PATHWAY] Deploy failed: ${e.message}`, 'error');
+      observations.push({ kind: 'note', text: `Project build/deploy failed: ${e.message}` });
+    }
   }
 
   // 22. [TEST: command] or [TEST]
   const testRegex = /\[TEST:?\s*([^\]]+)\]/g;
   while ((match = testRegex.exec(text)) !== null) {
     const command = match[1].trim();
-    if (!(await approveAiAction('test', command))) continue;
+    if (!(await approveAiAction('test', command))) {
+      observations.push({ kind: 'note', text: `Tests cancelled: ${command}` });
+      continue;
+    }
+    reportProgress(`Running tests: ${command}…`);
     appendLogLine(`[PATHWAY] AI Running Tests: ${command}`, 'system');
     try {
       const result = await window.ElectronAgent.runTests(null, command);
       appendLogLine(`[PATHWAY] Tests ${result.success ? 'passed' : 'failed'} (code ${result.code})`, result.success ? 'success' : 'error');
-    } catch (e) { appendLogLine(`[PATHWAY] Tests failed: ${e.message}`, 'error'); }
+      observations.push({ kind: 'note', text: `Tests (${command}): ${result.success ? 'PASSED' : 'FAILED'} (code ${result.code})` });
+    } catch (e) {
+      appendLogLine(`[PATHWAY] Tests failed: ${e.message}`, 'error');
+      observations.push({ kind: 'note', text: `Tests (${command}) error: ${e.message}` });
+    }
   }
   if (text.includes('[TEST]') && !text.match(/\[TEST:/) && (await approveAiAction('test', 'npm test'))) {
+    reportProgress('Running npm test…');
     appendLogLine('[PATHWAY] AI Running Tests (npm test)...', 'system');
     try {
       const result = await window.ElectronAgent.runTests();
       appendLogLine(`[PATHWAY] Tests ${result.success ? 'passed' : 'failed'} (code ${result.code})`, result.success ? 'success' : 'error');
-    } catch (e) { appendLogLine(`[PATHWAY] Tests failed: ${e.message}`, 'error'); }
+      observations.push({ kind: 'note', text: `npm test: ${result.success ? 'PASSED' : 'FAILED'} (code ${result.code})` });
+    } catch (e) {
+      appendLogLine(`[PATHWAY] Tests failed: ${e.message}`, 'error');
+      observations.push({ kind: 'note', text: `npm test error: ${e.message}` });
+    }
   }
 
   // 23. [OPTIMIZE]
   if (text.includes('[OPTIMIZE]')) {
+    reportProgress('Analyzing performance…');
     appendLogLine('[PATHWAY] AI Analyzing Performance...', 'system');
     try {
       const result = await window.ElectronAgent.optimizeReport();
@@ -2501,30 +3430,45 @@ async function processAgentPathways(text) {
         const r = result.report;
         if (r.suggestions.length === 0) {
           appendLogLine('[PATHWAY] Optimization: No issues found', 'success');
+          observations.push({ kind: 'note', text: 'Optimization report: No issues found.' });
         } else {
           appendLogLine(`[PATHWAY] Optimization: ${r.suggestions.length} suggestions`, 'warning');
+          const lines = r.suggestions.slice(0, 15).map(s => `[${s.severity}] [${s.type}] ${s.message}`);
           r.suggestions.forEach(s => {
             const icon = s.severity === 'high' ? '🔴' : s.severity === 'medium' ? '🟡' : '🟢';
             appendLogLine(`  ${icon} [${s.type}] ${s.message}`, 'system');
           });
+          observations.push({ kind: 'note', text: `Optimization (${r.suggestions.length} suggestions):\n${lines.join('\n')}` });
         }
       }
     } catch (e) { appendLogLine(`[PATHWAY] Optimization failed: ${e.message}`, 'error'); }
   }
 
-  // 24. [SCHEDULE: interval_seconds, command]
-  const scheduleRegex = /\[SCHEDULE:\s*(\d+),\s*([^\]]+)\]/g;
-  while ((match = scheduleRegex.exec(text)) !== null) {
-    const intervalSec = parseInt(match[1]);
-    const command = match[2].trim();
-    if (!(intervalSec >= 10)) { appendLogLine(`[PATHWAY] Schedule refused: interval must be at least 10s (got ${intervalSec}s)`, 'warning'); continue; }
-    if (!(await approveAiAction('schedule', `Every ${intervalSec}s:\n${command}`))) continue;
+  // 24. [SCHEDULE: interval_seconds, command] (balanced brackets)
+  for (const tag of extractBalancedTags(text, 'SCHEDULE')) {
+    const comma = tag.body.indexOf(',');
+    if (comma < 0) continue;
+    const intervalSec = parseInt(tag.body.slice(0, comma).trim(), 10);
+    const command = tag.body.slice(comma + 1).trim();
+    if (!(intervalSec >= 10) || !command) {
+      appendLogLine(`[PATHWAY] Schedule refused: interval must be at least 10s (got ${intervalSec}s)`, 'warning');
+      observations.push({ kind: 'note', text: `Schedule refused: interval must be >= 10s (got ${intervalSec}s).` });
+      continue;
+    }
+    if (!(await approveAiAction('schedule', `Every ${intervalSec}s:\n${command}`))) {
+      observations.push({ kind: 'note', text: `Schedule cancelled by user: ${command}` });
+      continue;
+    }
     const id = `sched-${Date.now()}`;
     appendLogLine(`[PATHWAY] AI Scheduling: "${command}" every ${intervalSec}s`, 'system');
     try {
       await window.ElectronAgent.scheduleTask(id, intervalSec * 1000, command, false);
       appendLogLine(`[PATHWAY] Scheduled task ${id}`, 'success');
-    } catch (e) { appendLogLine(`[PATHWAY] Schedule failed: ${e.message}`, 'error'); }
+      observations.push({ kind: 'note', text: `Scheduled task ${id}: "${command}" every ${intervalSec}s.` });
+    } catch (e) {
+      appendLogLine(`[PATHWAY] Schedule failed: ${e.message}`, 'error');
+      observations.push({ kind: 'note', text: `Schedule failed: ${e.message}` });
+    }
   }
 
   // 25. [ALERT: condition, threshold, action]
@@ -2558,6 +3502,93 @@ async function processAgentPathways(text) {
     } catch (e) { appendLogLine(`[PATHWAY] Learn failed: ${e.message}`, 'error'); }
   }
 
+  // 26b. [STOP_LOOPS] — cancel all active scheduled loops immediately
+  if (/\[STOP_LOOPS\]/.test(text)) {
+    reportProgress('Stopping scheduled loops…');
+    try {
+      const r = await window.ElectronAgent.cancelAllSchedules?.();
+      const count = r?.cancelled ?? 0;
+      appendLogLine(`[PATHWAY] Stopped all scheduled loops (${count} cancelled)`, 'warning');
+      window.uiManager?.showToast(`Stopped ${count} scheduled loop${count === 1 ? '' : 's'}`, 'info', 3000);
+      observations.push({ kind: 'note', text: `STOP_LOOPS succeeded: cancelled ${count} active scheduled loop(s).` });
+    } catch (e) {
+      appendLogLine(`[PATHWAY] STOP_LOOPS failed: ${e.message}`, 'error');
+      observations.push({ kind: 'note', text: `STOP_LOOPS failed: ${e.message}` });
+    }
+  }
+
+  // 26c. [SET_PROVIDER: provider, optionalModel]
+  for (const tag of extractBalancedTags(text, 'SET_PROVIDER')) {
+    const parts = tag.body.split(',').map((s) => s.trim()).filter(Boolean);
+    const provider = parts[0] || '';
+    const model = parts[1] || '';
+    if (!provider) continue;
+    reportProgress(`Switching AI provider to ${provider}…`);
+    try {
+      const r = await window.ElectronAgent.setProvider?.(provider, model);
+      if (r?.success) {
+        const msg = `AI provider switched to ${r.provider} (${r.model})${r.hasKey ? '' : ' — note: no API key stored yet for this provider'}.`;
+        appendLogLine(`[PATHWAY] ${msg}`, 'success');
+        window.uiManager?.showToast(`AI: ${r.provider} / ${r.model}`, 'success', 3500);
+        observations.push({ kind: 'note', text: msg });
+      } else {
+        appendLogLine(`[PATHWAY] SET_PROVIDER failed: ${r?.error}`, 'error');
+        observations.push({ kind: 'note', text: `SET_PROVIDER failed: ${r?.error || 'not available'}` });
+      }
+    } catch (e) {
+      appendLogLine(`[PATHWAY] SET_PROVIDER error: ${e.message}`, 'error');
+      observations.push({ kind: 'note', text: `SET_PROVIDER error: ${e.message}` });
+    }
+  }
+
+  // 26d. [UPDATE_CONFIG: json]
+  for (const tag of extractBalancedTags(text, 'UPDATE_CONFIG')) {
+    try {
+      const patch = JSON.parse(tag.body);
+      reportProgress('Updating workspace config…');
+      const r = await window.ElectronAgent.updateConfig?.(patch);
+      if (r?.success) {
+        const msg = `Config updated (${(r.applied || []).join(', ')}) — active AI: ${r.provider} / ${r.model}.`;
+        appendLogLine(`[PATHWAY] ${msg}`, 'success');
+        observations.push({ kind: 'note', text: msg });
+      } else {
+        appendLogLine(`[PATHWAY] UPDATE_CONFIG failed: ${r?.error}`, 'error');
+        observations.push({ kind: 'note', text: `UPDATE_CONFIG failed: ${r?.error || 'not available'}` });
+      }
+    } catch (e) {
+      appendLogLine(`[PATHWAY] UPDATE_CONFIG parse error: ${e.message}`, 'error');
+      observations.push({ kind: 'note', text: `UPDATE_CONFIG parse error: ${e.message}` });
+    }
+  }
+
+  // 26e. [SAVE_CHAT: name] and [NEW_CHAT] / [BRANCH_CHAT]
+  const saveChatRegex = /\[SAVE_CHAT:?\s*([^\]]*)\]/g;
+  while ((match = saveChatRegex.exec(text)) !== null) {
+    const rawName = (match[1] || '').trim().replace(/[^a-zA-Z0-9._ -]/g, '').replace(/\s+/g, '-');
+    const chatBodyEl = getEl('ai-chat-body');
+    const msgs = chatBodyEl ? chatBodyEl.querySelectorAll('.ai-chat-msg') : [];
+    const fname = rawName ? (rawName.endsWith('.md') ? rawName : `${rawName}.md`) : (currentChatFilename || `chat-${new Date().toISOString().replace(/T/, '-').replace(/\..+/, '').replace(/:/g, '-')}.md`);
+    if (chatBodyEl && msgs.length) {
+      const md = chatMarkdown(msgs, fname);
+      const r = await window.ElectronAgent.saveSavedChat?.(fname, md).catch((e) => ({ error: e.message }));
+      if (r?.success) {
+        currentChatFilename = fname;
+        refreshSavedChatsList();
+        appendLogLine(`[PATHWAY] Saved chat as ${fname}`, 'success');
+        observations.push({ kind: 'note', text: `Saved chat as ${fname}.` });
+      } else {
+        observations.push({ kind: 'note', text: `SAVE_CHAT failed: ${r?.error || 'unknown error'}` });
+      }
+    }
+  }
+  if (/\[(?:NEW_CHAT|BRANCH_CHAT)(?::[^\]]*)?\]/.test(text)) {
+    const mTitle = text.match(/\[(?:NEW_CHAT|BRANCH_CHAT):\s*([^\]]+)\]/);
+    const titleSlug = mTitle ? mTitle[1].trim().replace(/[^a-zA-Z0-9._ -]/g, '').replace(/\s+/g, '-') : '';
+    startNewChatSession();
+    if (titleSlug) currentChatFilename = `${titleSlug}.md`;
+    appendLogLine(`[PATHWAY] Started new chat session${titleSlug ? `: ${titleSlug}` : ''}`, 'success');
+  }
+
   // PORTAL: persist workflow continuity after every AI pathway execution
   PortalClient.save({ workflow: { lastResponse: text } });
   // 17. [UPDATE_DIRECTIVE: directive], approved with the other directives in step 15.
@@ -2582,6 +3613,7 @@ async function processAgentPathways(text) {
   } catch (err) {
     appendLogLine(`[PATHWAY] Unhandled error: ${err.message}`, 'error');
   }
+  return observations;
 }
 
 // ─── 9. Final Synchronization ────────────────────────────────────────────────
@@ -2597,6 +3629,7 @@ window.ElectronAgent?.onWorkspaceUpdate((data) => {
   if (!data) return;
   activeWorkspacePath = data.path;
   currentWorkspaceConfig = data.config;
+  godModeEnabled = !!(data.config && data.config.godMode);
   const name = (data.config && data.config.projectName) ? data.config.projectName : 'JARROD AGENT CORE';
   if (getEl('active-ws-name')) getEl('active-ws-name').textContent = name;
   if (getEl('stat-ws-path')) getEl('stat-ws-path').textContent = activeWorkspacePath;
@@ -2663,6 +3696,7 @@ async function runUpdate(force) {
   try {
     const r = await window.ElectronAgent.applyUpdate({ force });
     showUpdateResult(r);
+    if (r && r.ok && r.reload) { setTimeout(() => location.reload(), 600); return; }
     if (r && r.ok && r.restart) { reloadWhenBack(); return; }
   } catch (e) { showUpdateResult({ message: `Update failed: ${e.message}` }); }
   btns.forEach((b) => { b.disabled = false; });
@@ -2748,6 +3782,7 @@ async function renderConfigForm() {
         <div>
           <label style="display:block; font-size:11px; font-weight:700; color:var(--plasma-cyan); margin-bottom:6px; font-family:var(--font-hud);">AI PROVIDER</label>
           <select id="cfg-ai-provider" class="cyber-select" style="width:100%; height: 38px; font-size:12px; padding: 5px 10px;">
+            <option value="auto" ${provider === 'auto' ? 'selected' : ''}>Auto (best engine, model and agent)</option>
             <option value="ollama" ${provider === 'ollama' ? 'selected' : ''}>ollama (Local)</option>
             <option value="gemini" ${provider === 'gemini' ? 'selected' : ''}>gemini (Google DeepMind)</option>
             <option value="openai" ${provider === 'openai' ? 'selected' : ''}>openai (OpenAI)</option>
@@ -2784,6 +3819,10 @@ async function renderConfigForm() {
                 <option value="openhermes:latest" ${model === 'openhermes:latest' ? 'selected' : ''}>openhermes:latest</option>
               </optgroup>
               <optgroup label="GOOGLE GEMINI">
+                <option value="gemini-4-neon" ${model === 'gemini-4-neon' ? 'selected' : ''}>gemini-4-neon</option>
+                <option value="gemini-4-carbon" ${model === 'gemini-4-carbon' ? 'selected' : ''}>gemini-4-carbon</option>
+                <option value="gemini-4-argon" ${model === 'gemini-4-argon' ? 'selected' : ''}>gemini-4-argon</option>
+                <option value="gemini-4-hydrogen" ${model === 'gemini-4-hydrogen' ? 'selected' : ''}>gemini-4-hydrogen</option>
                 <option value="gemini-2.5-flash" ${model === 'gemini-2.5-flash' ? 'selected' : ''}>gemini-2.5-flash</option>
                 <option value="gemini-2.5-pro" ${model === 'gemini-2.5-pro' ? 'selected' : ''}>gemini-2.5-pro</option>
                 <option value="gemini-2.0-flash" ${model === 'gemini-2.0-flash' ? 'selected' : ''}>gemini-2.0-flash</option>
@@ -2835,6 +3874,21 @@ async function renderConfigForm() {
         <input type="password" id="cfg-ai-apikey" value="${escHtml(config.aiApiKey || '')}" placeholder="Enter your Gemini/OpenAI/DeepSeek/OpenCode API key..." style="width:100%; padding:10px; background:rgba(0,0,0,0.5); border:1px solid var(--border-flare); border-radius:6px; color:#fff; font-size:12px;" />
       </div>
 
+      <label style="display:flex; align-items:center; gap:8px; font-size:12px; color:#e2e8f0; cursor:pointer; padding:4px 0;">
+        <input type="checkbox" id="cfg-auto-allow-prompts" ${config.autoAllowPrompts ? 'checked' : ''} />
+        <span>Auto-allow all AI action prompts (skip confirmation dialogs)</span>
+      </label>
+
+      <label style="display:flex; align-items:center; gap:8px; font-size:12px; color:#e2e8f0; cursor:pointer; padding:4px 0;">
+        <input type="checkbox" id="cfg-god-mode" ${config.godMode || godModeEnabled ? 'checked' : ''} />
+        <span>⚡ God Mode (20-step autonomous budget &amp; full self-edit autonomy)</span>
+      </label>
+
+      <label style="display:flex; align-items:center; gap:8px; font-size:12px; color:#e2e8f0; cursor:pointer; padding:4px 0;">
+        <input type="checkbox" id="cfg-talkback" ${localStorage.getItem('jarrod-read-aloud') === '1' ? 'checked' : ''} />
+        <span>🔊 Read AI replies aloud (Talk-Back voice output)</span>
+      </label>
+
        <button id="btn-save-cfg" class="btn btn-green" style="width: 100%; padding: 12px; font-size: 12px; font-weight: bold; margin-top: 10px; letter-spacing: 2px;">
         💾 SAVE SYSTEM CONFIGURATION
       </button>
@@ -2883,8 +3937,15 @@ async function renderConfigForm() {
       },
       aiProvider: getEl('cfg-ai-provider').value,
       aiModel: getEl('cfg-ai-model').value.trim(),
-      aiApiKey: getEl('cfg-ai-apikey').value.trim()
+      aiApiKey: getEl('cfg-ai-apikey').value.trim(),
+      autoAllowPrompts: !!getEl('cfg-auto-allow-prompts')?.checked,
+      godMode: !!getEl('cfg-god-mode')?.checked
     };
+    const talkBackChecked = !!getEl('cfg-talkback')?.checked;
+    try { localStorage.setItem('jarrod-read-aloud', talkBackChecked ? '1' : '0'); } catch {}
+    window.dispatchEvent(new Event('jarrod-talkback'));
+    godModeEnabled = updatedConfig.godMode;
+    try { await window.ElectronAgent?.setGodMode?.(godModeEnabled); } catch {}
 
     saveBtn.disabled = true;
     saveBtn.textContent = '⏳ SAVING CONFIGURATION...';
@@ -2908,131 +3969,25 @@ async function renderConfigForm() {
 
   // Bind auto-detect action — scans ALL providers and picks the best available
   const autoDetectBtn = document.getElementById('btn-auto-detect-sync');
+  // Auto: Jarrod picks the engine and model for each message (main.js routeAutoPilot) from
+  // the engines that have a key or are running, and the agent for each message.
   autoDetectBtn?.addEventListener('click', async () => {
     autoDetectBtn.disabled = true;
-    autoDetectBtn.textContent = '⚡ SCANNING ALL AI PROVIDERS...';
-    const results = { ollama: null, gemini: null, openai: null, anthropic: null };
-
     try {
-      // ── 1. Scan Ollama (local) ──────────────────────────────────────────
-      try {
-        const res = await window.ElectronAgent.listProviderModels('ollama');
-        if (res?.ok) {
-          const data = res.data;
-          if (data.models && data.models.length > 0) {
-            results.ollama = { models: data.models.map(m => m.name), best: data.models[0].name };
-          }
-        }
-      } catch (e) { /* not running */ }
-
-      // ── 2. Scan system keys ─────────────────────────────────────────────
-      const keys = await window.ElectronAgent.findSystemKeys();
-
-      // ── 3. Test Gemini key ──────────────────────────────────────────────
-      if (keys.gemini) {
-        try {
-          const res = await window.ElectronAgent.listProviderModels('gemini', keys.gemini);
-          if (res?.ok) {
-            const data = res.data;
-            const models = (data.models || [])
-              .filter(m => m.supportedGenerationMethods && m.supportedGenerationMethods.includes('generateContent'))
-              .map(m => m.name.replace('models/', ''));
-            if (models.length > 0) {
-              results.gemini = { key: keys.gemini, models, best: models.find(m => m.includes('2.5-flash')) || models[0] };
-            }
-          }
-        } catch (e) { /* key invalid */ }
-      }
-
-      // ── 4. Test OpenAI key ──────────────────────────────────────────────
-      if (keys.openai) {
-        try {
-          const res = await window.ElectronAgent.listProviderModels('openai', keys.openai);
-          if (res?.ok) {
-            const data = res.data;
-            const models = (data.data || [])
-              .filter(m => m.id.startsWith('gpt-') || m.id.startsWith('o1') || m.id.startsWith('o3') || m.id.startsWith('o4'))
-              .map(m => m.id).sort();
-            if (models.length > 0) {
-              results.openai = { key: keys.openai, models, best: models.find(m => m.includes('4o')) || models[0] };
-            }
-          }
-        } catch (e) { /* key invalid */ }
-      }
-
-      // ── 5. Test Anthropic key ───────────────────────────────────────────
-      if (keys.anthropic) {
-        results.anthropic = {
-          key: keys.anthropic,
-          models: ['claude-sonnet-4-20250514', 'claude-3-5-sonnet-20241022', 'claude-3-5-haiku-20241022'],
-          best: 'claude-sonnet-4-20250514'
-        };
-      }
-
-      // ── 6. Pick best environment (priority: Ollama > Gemini > OpenAI > Anthropic) ──
       const cfgProvider = document.getElementById('cfg-ai-provider');
-      const cfgModel = document.getElementById('cfg-ai-model');
-      const cfgApiKey = document.getElementById('cfg-ai-apikey');
-      let bestProvider = null;
-      let bestModel = null;
-      let bestKey = '';
-      let scanReport = [];
-
-      if (results.ollama) {
-        bestProvider = 'ollama';
-        bestModel = results.ollama.best;
-        scanReport.push(`Ollama: ${results.ollama.models.length} models`);
-      } else if (results.gemini) {
-        bestProvider = 'gemini';
-        bestModel = results.gemini.best;
-        bestKey = results.gemini.key;
-        scanReport.push(`Gemini: ${results.gemini.models.length} models`);
-      } else if (results.openai) {
-        bestProvider = 'openai';
-        bestModel = results.openai.best;
-        bestKey = results.openai.key;
-        scanReport.push(`OpenAI: ${results.openai.models.length} models`);
-      } else if (results.anthropic) {
-        bestProvider = 'anthropic';
-        bestModel = results.anthropic.best;
-        bestKey = results.anthropic.key;
-        scanReport.push(`Anthropic: ${results.anthropic.models.length} models`);
-      }
-
-      // Also show non-selected providers
-      if (results.ollama && bestProvider !== 'ollama') scanReport.push(`Ollama: ${results.ollama.models.length} models (backup)`);
-      if (results.gemini && bestProvider !== 'gemini') scanReport.push(`Gemini: ${results.gemini.models.length} models (backup)`);
-      if (results.openai && bestProvider !== 'openai') scanReport.push(`OpenAI: ${results.openai.models.length} models (backup)`);
-      if (results.anthropic && bestProvider !== 'anthropic') scanReport.push(`Anthropic: ${results.anthropic.models.length} models (backup)`);
-
-      // ── 7. Apply best config ────────────────────────────────────────────
-      if (bestProvider) {
-        if (cfgProvider) cfgProvider.value = bestProvider;
-        if (cfgModel) cfgModel.value = bestModel;
-        if (cfgApiKey) cfgApiKey.value = bestKey;
-
-        // Auto-save
-        const updatedConfig = {
-          ...config,
-          aiProvider: bestProvider,
-          aiModel: bestModel,
-          aiApiKey: bestKey
-        };
-        await window.ElectronAgent?.saveConfig?.(updatedConfig);
-
-        window.uiManager?.showToast(`Best environment: ${bestProvider.toUpperCase()} / ${bestModel} ⚡`, 'success', 5000);
-        appendLogLine(`[CONFIG] AUTO-SYNC: ${bestProvider.toUpperCase()} selected (${bestModel})`, 'success');
-        appendLogLine(`[CONFIG] Scan: ${scanReport.join(' | ')}`, 'system');
-      } else {
-        window.uiManager?.showToast('No AI providers detected. Add an API key or start Ollama.', 'warning', 5000);
-        appendLogLine('[CONFIG] No providers found. Start Ollama or add API keys.', 'warning');
-      }
-
+      if (cfgProvider) cfgProvider.value = 'auto';
+      await loadModelsForProvider('auto', '', 'auto');
+      await window.ElectronAgent?.saveConfig?.({ ...config, aiProvider: 'auto', aiModel: 'auto' });
+      const conn = await window.ElectronAgent?.getConnections?.().catch(() => null);
+      const auto = conn && (conn.engines || []).find((e) => e.id === 'auto');
+      window.uiManager?.showToast(auto && auto.ok
+        ? `Auto on: ${auto.detail.replace(/^Ready · /, '').replace(/ · main engine$/, '')}. Jarrod also picks the best agent and model for each message.`
+        : 'Auto on, but no engine is ready yet: add an API key for DeepSeek, Gemini or OpenAI.', auto && auto.ok ? 'success' : 'warning', 6000);
+      appendLogLine('[CONFIG] AI engine set to Auto.', 'success');
     } catch (err) {
-      window.uiManager?.showToast(`Detection failed: ${err.message}`, 'error', 4000);
+      window.uiManager?.showToast(`Could not turn on Auto: ${err.message}`, 'error', 4000);
     } finally {
       autoDetectBtn.disabled = false;
-      autoDetectBtn.textContent = '⚡ AUTO-DETECT & SYNC BEST OPTION';
     }
   });
 
@@ -3040,7 +3995,7 @@ async function renderConfigForm() {
   // Known models per provider (fallback defaults)
   const KNOWN_MODELS = {
     ollama: ['gemma4:26b','llama3.1:8b','llama3.2:latest','llama3.3:70b-instruct-q4_K_M','codellama:latest','deepseek-coder:latest','mistral:latest','mixtral:latest','qwen2.5-coder:latest','phi3:latest','command-r:latest','gemma:latest','vicuna:latest','yi:latest','solar:latest'],
-    gemini: ['gemini-2.5-flash','gemini-2.5-pro','gemini-2.0-flash','gemini-2.0-flash-lite','gemini-flash-latest'],
+    gemini: ['gemini-4-neon','gemini-4-carbon','gemini-4-argon','gemini-4-hydrogen','gemini-2.5-flash','gemini-2.5-pro','gemini-2.0-flash','gemini-2.0-flash-lite','gemini-flash-latest'],
     openai: ['gpt-4o','gpt-4o-mini','gpt-4-turbo','gpt-4','gpt-3.5-turbo','o1','o1-mini','o1-pro','o3','o3-mini','o4-mini'],
     anthropic: ['claude-sonnet-4-20250514','claude-3-5-sonnet-20241022','claude-3-5-haiku-20241022','claude-3-opus-20240229','claude-3-haiku-20240307'],
     deepseek: ['deepseek-flash','deepseek-v4-pro'],
@@ -3048,11 +4003,23 @@ async function renderConfigForm() {
     cohere: ['command-r-plus','command-r']
   };
 
+  // The model picked when you switch to an engine (each engine's fast, cheap model).
+  const ENGINE_DEFAULT_MODEL = { deepseek: 'deepseek-flash', gemini: 'gemini-2.5-flash', openai: 'gpt-4o-mini' };
+
+  let modelLoadSeq = 0;
   async function loadModelsForProvider(prov, apiKey, selectModel) {
+    const seq = ++modelLoadSeq;
     const modelSelect = document.getElementById('cfg-ai-model');
     const statusEl = document.getElementById('cfg-model-status');
     if (!modelSelect) return;
 
+    if (prov === 'auto') {
+      modelSelect.innerHTML = '<option value="auto" selected>Picked for each message</option>';
+      modelSelect.disabled = true;
+      if (statusEl) statusEl.textContent = '';
+      return;
+    }
+    modelSelect.disabled = false;
     if (statusEl) statusEl.textContent = 'Scanning...';
 
     // Start with known defaults for this provider
@@ -3063,6 +4030,7 @@ async function renderConfigForm() {
     try {
       liveModels = await window.ElectronAgent.fetchAvailableModels(prov, apiKey || '');
     } catch (e) { /* use defaults only */ }
+    if (seq !== modelLoadSeq) return; // a newer provider switch superseded this fetch
 
     // Merge: live models first, then defaults not already present
     const seen = new Set();
@@ -3100,7 +4068,10 @@ async function renderConfigForm() {
       modelSelect.appendChild(opt);
     });
 
-    // Ensure current model is selected even if not in list
+    // Ensure current model is selected even if not in list (only one of this engine's own)
+    const FITS = { deepseek: /^deepseek-/, gemini: /^(gemini|gemma)-/, openai: /^(gpt-|chatgpt-|o\d)/ };
+    if (selectModel && FITS[prov] && !FITS[prov].test(selectModel)) selectModel = ENGINE_DEFAULT_MODEL[prov] || '';
+    if (selectModel && merged.find(m => m.id === selectModel)) modelSelect.value = selectModel;
     if (selectModel && !merged.find(m => m.id === selectModel)) {
       const opt = document.createElement('option');
       opt.value = selectModel;
@@ -3117,10 +4088,20 @@ async function renderConfigForm() {
   const providerSelect = document.getElementById('cfg-ai-provider');
   const apiKeyInput = document.getElementById('cfg-ai-apikey');
   if (providerSelect) {
-    providerSelect.addEventListener('change', () => {
+    providerSelect.addEventListener('change', async () => {
       const prov = providerSelect.value;
-      const apiKey = apiKeyInput ? apiKeyInput.value.trim() : '';
-      loadModelsForProvider(prov, apiKey, '');
+      // Show the key saved for the new engine (masked), not the old engine's key; an empty
+      // box keeps whatever key is saved for it.
+      let hint = '';
+      try { hint = (await window.ElectronAgent.aiKeyHint?.(prov)) || ''; } catch (e) { /* keep empty */ }
+      if (providerSelect.value !== prov) return; // changed again meanwhile
+      if (apiKeyInput) {
+        apiKeyInput.value = hint;
+        apiKeyInput.placeholder = (prov === 'auto' || prov === 'ollama')
+          ? 'Not needed for this engine'
+          : `No ${prov} key saved yet: paste one here`;
+      }
+      loadModelsForProvider(prov, hint, ENGINE_DEFAULT_MODEL[prov] || '');
     });
   }
 
@@ -3267,6 +4248,94 @@ function updateIdleState() {
 // User activity is tracked by trackUserActivity() (click/keydown/mousemove listeners above)
 registerInterval(setInterval(updateIdleState, 5000));
 
+// ─── Native Desktop Voice Output (TTS) ───────────────────────────────────────
+(function setupDesktopVoice() {
+  const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
+  if (!synth) return;
+  const VOICE_KEY = 'jarrod-read-aloud';
+  const readAloudOn = () => { try { return localStorage.getItem(VOICE_KEY) === '1'; } catch { return false; } };
+  let activeBtn = null;
+
+  const resetBtn = (btn) => {
+    if (!btn) return;
+    btn.classList.remove('speaking');
+    btn.textContent = '🔊 Read aloud';
+  };
+
+  const cleanSpeechText = (raw) => String(raw || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`[^`]+`/g, ' ')
+    .replace(/[#*_~>\[\]]+/g, ' ')
+    .replace(/https?:\/\/\S+/g, 'link')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 1500);
+
+  const stopDesktopSpeech = () => {
+    try { synth.cancel(); } catch {}
+    resetBtn(activeBtn);
+    activeBtn = null;
+  };
+
+  const speakText = (rawText, btn = null) => {
+    const clean = cleanSpeechText(rawText);
+    if (!clean) return;
+    stopDesktopSpeech();
+    const u = new SpeechSynthesisUtterance(clean);
+    u.lang = navigator.language || 'en-AU';
+    const done = () => { if (activeBtn === btn) { resetBtn(btn); activeBtn = null; } };
+    u.onend = done;
+    u.onerror = done;
+    if (btn) {
+      btn.classList.add('speaking');
+      btn.textContent = '⏹ Stop';
+      activeBtn = btn;
+    }
+    try { synth.speak(u); } catch { done(); }
+  };
+
+  window.jarrodSpeakReply = (text) => {
+    if (document.body?.classList.contains('phone')) return; // phone.js handles mobile Talk-Back
+    if (!readAloudOn()) return;
+    speakText(text, null);
+  };
+
+  // Stop reading when the user starts typing a new message
+  getEl('ai-chat-input')?.addEventListener('input', () => {
+    if (synth.speaking) stopDesktopSpeech();
+  });
+
+  // Add a compact 🔊 button to finished bot bubbles on desktop (skipped on phone mode)
+  const chatBody = getEl('ai-chat-body');
+  const addDesktopSpeakers = () => {
+    if (document.body?.classList.contains('phone') || !chatBody || aiBusy) return;
+    for (const b of chatBody.querySelectorAll('.bot-bubble')) {
+      if (b.querySelector(':scope > .desktop-say-btn') || b.querySelector(':scope > .phone-say')) continue;
+      const textEl = b.querySelector('.bot-text');
+      if (!textEl || !textEl.textContent.trim()) continue;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'desktop-say-btn';
+      btn.textContent = '🔊 Read aloud';
+      btn.addEventListener('click', () => {
+        if (activeBtn === btn) { stopDesktopSpeech(); return; }
+        const clone = textEl.cloneNode(true);
+        clone.querySelectorAll('pre, code, .thinking-indicator').forEach((n) => n.remove());
+        speakText(clone.textContent, btn);
+      });
+      b.appendChild(btn);
+    }
+  };
+  let timer = 0;
+  if (chatBody) {
+    new MutationObserver(() => {
+      clearTimeout(timer);
+      timer = setTimeout(addDesktopSpeakers, 350);
+    }).observe(chatBody, { childList: true });
+    addDesktopSpeakers();
+  }
+})();
+
 // 4. Distinct Agent Personalities
 function updateAgentPersonalityBanner() {
   const agent = AGENTS.jarrod;
@@ -3275,6 +4344,7 @@ function updateAgentPersonalityBanner() {
     banner.textContent = `${agent.emoji} ${agent.name} — "${agent.personalityQuote}"`;
     banner.style.color = agent.color;
     banner.style.borderColor = agent.color;
+    banner.classList.remove('hidden');
     banner.style.display = 'block';
   }
 }
@@ -3287,11 +4357,18 @@ function updateBreathingSpeed() {
 }
 registerInterval(setInterval(updateBreathingSpeed, 10000));
 
-// 8. Audio Feedback Engine
-const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+// 8. Audio Feedback Engine (lazy-initialized so missing Web Audio never aborts renderer.js)
+let audioCtx = null;
 
 function playSentientSound(type) {
-  if (audioCtx.state === 'suspended') audioCtx.resume();
+  try {
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      audioCtx = new Ctx();
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  } catch (_) { return; }
   const osc = audioCtx.createOscillator();
   const gain = audioCtx.createGain();
   osc.connect(gain);
@@ -3378,8 +4455,7 @@ setTimeout(() => {
 }, 1000);
 
 function initUIBuilder() {
-  // Load UI Manager state
-  window.uiManager?.load();
+  // uiManager.init() already loads persisted UI state during initApp(); avoid racing a second load().
 
   // Wire up submission form
   const btnSubmit = getEl('uib-btn-submit');
@@ -3429,7 +4505,7 @@ function initUIBuilder() {
       addLabel.value = '';
       addProps.value = '';
       btnSubmit.textContent = 'ADD COMPONENT';
-      if (btnCancel) btnCancel.style.display = 'none';
+      if (btnCancel) { btnCancel.classList.add('hidden'); btnCancel.style.display = 'none'; }
     };
   }
 
@@ -3439,6 +4515,7 @@ function initUIBuilder() {
       addLabel.value = '';
       addProps.value = '';
       btnSubmit.textContent = 'ADD COMPONENT';
+      btnCancel.classList.add('hidden');
       btnCancel.style.display = 'none';
     };
   }
@@ -4147,7 +5224,7 @@ async function playTrack() {
       // Look up and stream the FULL song from YouTube so it plays fully instead of just a 30s preview
       appendLogLine(`[MUSIC] Resolving full fidelity audio stream for "${track.title}" by ${track.artist}...`, 'info');
       try {
-        const res = await window.ElectronAgent.searchYoutubeId({ title: track.title, artist: track.artist });
+        const res = await window.ElectronAgent.searchYoutubeId(track.title, track.artist);
         if (res && res.videoId) {
           appendLogLine(`[MUSIC] Quantum link established! Streaming full track via YouTube...`, 'success');
           playYouTubeVideo(res.videoId, track.title, track.artist);

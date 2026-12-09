@@ -14,6 +14,23 @@ class UIManager {
     this.state = this.getInitialState();
     this.themes = {
       neon: {
+        '--bg-primary': '#0c0d16',
+        '--bg-secondary': '#10121e',
+        '--bg-tertiary': '#171928',
+        '--bg-elevated': '#1d2033',
+        '--bg-hover': 'rgba(0, 242, 254, 0.08)',
+        '--text-primary': '#f1f5f9',
+        '--text-secondary': '#94a3b8',
+        '--text-muted': '#64748b',
+        '--border': 'rgba(0, 242, 254, 0.14)',
+        '--accent': '#6366f1',
+        '--accent-hover': '#818cf8',
+        '--cyan': '#00f2fe',
+        '--purple': '#9d50bb',
+        '--magenta': '#ff00cc',
+        '--green': '#39ff14',
+        '--gold': '#ffd700',
+        '--red': '#ff3e3e',
         '--plasma-cyan': '#00f2fe',
         '--plasma-purple': '#9d50bb',
         '--plasma-magenta': '#ff00cc',
@@ -24,9 +41,26 @@ class UIManager {
         '--bg-glass': 'rgba(8, 12, 24, 0.55)',
         '--bg-glass-heavy': 'rgba(12, 18, 32, 0.85)',
         '--border-nebula': 'rgba(255, 255, 255, 0.04)',
-        '--border-flare': 'rgba(255, 255, 255, 0.12)'
+        '--border-flare': 'rgba(0, 242, 254, 0.22)'
       },
       aurora: {
+        '--bg-primary': '#071418',
+        '--bg-secondary': '#0a1c20',
+        '--bg-tertiary': '#10282c',
+        '--bg-elevated': '#143338',
+        '--bg-hover': 'rgba(0, 255, 135, 0.09)',
+        '--text-primary': '#ecfdf5',
+        '--text-secondary': '#86efac',
+        '--text-muted': '#4d8b7b',
+        '--border': 'rgba(0, 255, 135, 0.16)',
+        '--accent': '#00c896',
+        '--accent-hover': '#00ff87',
+        '--cyan': '#00ff87',
+        '--purple': '#60efff',
+        '--magenta': '#a8ff78',
+        '--green': '#78ffd6',
+        '--gold': '#ffd700',
+        '--red': '#ff5c5c',
         '--plasma-cyan': '#00ff87',
         '--plasma-purple': '#60efff',
         '--plasma-magenta': '#a8ff78',
@@ -36,10 +70,27 @@ class UIManager {
         '--bg-void': '#0a0f1a',
         '--bg-glass': 'rgba(10, 26, 20, 0.55)',
         '--bg-glass-heavy': 'rgba(15, 38, 30, 0.85)',
-        '--border-nebula': 'rgba(0, 255, 135, 0.05)',
-        '--border-flare': 'rgba(0, 255, 135, 0.15)'
+        '--border-nebula': 'rgba(0, 255, 135, 0.08)',
+        '--border-flare': 'rgba(0, 255, 135, 0.22)'
       },
       magma: {
+        '--bg-primary': '#190807',
+        '--bg-secondary': '#220b09',
+        '--bg-tertiary': '#2e100d',
+        '--bg-elevated': '#3a1612',
+        '--bg-hover': 'rgba(255, 78, 0, 0.10)',
+        '--text-primary': '#fff7ed',
+        '--text-secondary': '#fdba74',
+        '--text-muted': '#9a5b4a',
+        '--border': 'rgba(255, 106, 0, 0.20)',
+        '--accent': '#ff4e00',
+        '--accent-hover': '#ff7a29',
+        '--cyan': '#ff6a00',
+        '--purple': '#ec9f05',
+        '--magenta': '#ff4e00',
+        '--green': '#ff9f00',
+        '--gold': '#ffd700',
+        '--red': '#ff3e3e',
         '--plasma-cyan': '#ff4e00',
         '--plasma-purple': '#ec9f05',
         '--plasma-magenta': '#ff6a00',
@@ -49,10 +100,27 @@ class UIManager {
         '--bg-void': '#1a0505',
         '--bg-glass': 'rgba(32, 8, 8, 0.6)',
         '--bg-glass-heavy': 'rgba(48, 12, 12, 0.9)',
-        '--border-nebula': 'rgba(255, 78, 0, 0.05)',
-        '--border-flare': 'rgba(255, 78, 0, 0.15)'
+        '--border-nebula': 'rgba(255, 78, 0, 0.08)',
+        '--border-flare': 'rgba(255, 78, 0, 0.22)'
       },
       deepsea: {
+        '--bg-primary': '#021220',
+        '--bg-secondary': '#051a2e',
+        '--bg-tertiary': '#082540',
+        '--bg-elevated': '#0c3052',
+        '--bg-hover': 'rgba(0, 180, 255, 0.10)',
+        '--text-primary': '#e0f2fe',
+        '--text-secondary': '#7dd3fc',
+        '--text-muted': '#4f7fa3',
+        '--border': 'rgba(0, 180, 255, 0.18)',
+        '--accent': '#0284c7',
+        '--accent-hover': '#38bdf8',
+        '--cyan': '#00e5ff',
+        '--purple': '#38bdf8',
+        '--magenta': '#00c9ff',
+        '--green': '#00ffd0',
+        '--gold': '#ffd700',
+        '--red': '#ff5c5c',
         '--plasma-cyan': '#0077ff',
         '--plasma-purple': '#00e5ff',
         '--plasma-magenta': '#00c9ff',
@@ -62,10 +130,27 @@ class UIManager {
         '--bg-void': '#00101a',
         '--bg-glass': 'rgba(0, 24, 48, 0.6)',
         '--bg-glass-heavy': 'rgba(0, 36, 72, 0.9)',
-        '--border-nebula': 'rgba(0, 119, 255, 0.05)',
-        '--border-flare': 'rgba(0, 119, 255, 0.15)'
+        '--border-nebula': 'rgba(0, 119, 255, 0.08)',
+        '--border-flare': 'rgba(0, 180, 255, 0.22)'
       },
       mono: {
+        '--bg-primary': '#0c0c0c',
+        '--bg-secondary': '#141414',
+        '--bg-tertiary': '#1c1c1c',
+        '--bg-elevated': '#242424',
+        '--bg-hover': 'rgba(255, 255, 255, 0.08)',
+        '--text-primary': '#f5f5f5',
+        '--text-secondary': '#a3a3a3',
+        '--text-muted': '#737373',
+        '--border': 'rgba(255, 255, 255, 0.12)',
+        '--accent': '#d4d4d4',
+        '--accent-hover': '#ffffff',
+        '--cyan': '#e5e5e5',
+        '--purple': '#a3a3a3',
+        '--magenta': '#737373',
+        '--green': '#d4d4d4',
+        '--gold': '#a3a3a3',
+        '--red': '#ef4444',
         '--plasma-cyan': '#ffffff',
         '--plasma-purple': '#888888',
         '--plasma-magenta': '#444444',
@@ -75,10 +160,27 @@ class UIManager {
         '--bg-void': '#0a0a0a',
         '--bg-glass': 'rgba(20, 20, 20, 0.7)',
         '--bg-glass-heavy': 'rgba(30, 30, 30, 0.9)',
-        '--border-nebula': 'rgba(255, 255, 255, 0.05)',
-        '--border-flare': 'rgba(255, 255, 255, 0.15)'
+        '--border-nebula': 'rgba(255, 255, 255, 0.08)',
+        '--border-flare': 'rgba(255, 255, 255, 0.20)'
       },
       cosmos: {
+        '--bg-primary': '#090318',
+        '--bg-secondary': '#100626',
+        '--bg-tertiary': '#190b38',
+        '--bg-elevated': '#23114a',
+        '--bg-hover': 'rgba(185, 103, 255, 0.10)',
+        '--text-primary': '#f5f3ff',
+        '--text-secondary': '#c4b5fd',
+        '--text-muted': '#7c6ba3',
+        '--border': 'rgba(185, 103, 255, 0.20)',
+        '--accent': '#9333ea',
+        '--accent-hover': '#b967ff',
+        '--cyan': '#b967ff',
+        '--purple': '#c084fc',
+        '--magenta': '#e040fb',
+        '--green': '#d4af37',
+        '--gold': '#ffd700',
+        '--red': '#f87171',
         '--plasma-cyan': '#b967ff',
         '--plasma-purple': '#ffd700',
         '--plasma-magenta': '#e040fb',
@@ -88,10 +190,27 @@ class UIManager {
         '--bg-void': '#05010f',
         '--bg-glass': 'rgba(18, 6, 42, 0.65)',
         '--bg-glass-heavy': 'rgba(22, 8, 52, 0.90)',
-        '--border-nebula': 'rgba(185, 103, 255, 0.06)',
-        '--border-flare': 'rgba(185, 103, 255, 0.18)'
+        '--border-nebula': 'rgba(185, 103, 255, 0.08)',
+        '--border-flare': 'rgba(185, 103, 255, 0.24)'
       },
       matrix: {
+        '--bg-primary': '#020802',
+        '--bg-secondary': '#051105',
+        '--bg-tertiary': '#091b09',
+        '--bg-elevated': '#0d260d',
+        '--bg-hover': 'rgba(0, 255, 65, 0.10)',
+        '--text-primary': '#d8ffe0',
+        '--text-secondary': '#4ade80',
+        '--text-muted': '#22753b',
+        '--border': 'rgba(0, 255, 65, 0.22)',
+        '--accent': '#00cc33',
+        '--accent-hover': '#00ff41',
+        '--cyan': '#00ff41',
+        '--purple': '#00cc33',
+        '--magenta': '#39ff14',
+        '--green': '#00ff41',
+        '--gold': '#84cc16',
+        '--red': '#ff3333',
         '--plasma-cyan': '#00ff41',
         '--plasma-purple': '#00cc33',
         '--plasma-magenta': '#00ff41',
@@ -101,10 +220,58 @@ class UIManager {
         '--bg-void': '#000300',
         '--bg-glass': 'rgba(0, 12, 0, 0.75)',
         '--bg-glass-heavy': 'rgba(0, 16, 0, 0.92)',
-        '--border-nebula': 'rgba(0, 255, 65, 0.06)',
-        '--border-flare': 'rgba(0, 255, 65, 0.2)'
+        '--border-nebula': 'rgba(0, 255, 65, 0.10)',
+        '--border-flare': 'rgba(0, 255, 65, 0.28)'
+      },
+      retro: {
+        '--bg-primary': '#060c06',
+        '--bg-secondary': '#0b150b',
+        '--bg-tertiary': '#102010',
+        '--bg-elevated': '#162b16',
+        '--bg-hover': 'rgba(51, 255, 102, 0.12)',
+        '--text-primary': '#33ff66',
+        '--text-secondary': '#22cc55',
+        '--text-muted': '#188838',
+        '--border': 'rgba(51, 255, 102, 0.30)',
+        '--accent': '#22cc55',
+        '--accent-hover': '#33ff66',
+        '--cyan': '#33ff66',
+        '--purple': '#ffb000',
+        '--magenta': '#ff9900',
+        '--green': '#33ff66',
+        '--gold': '#ffb000',
+        '--red': '#ff4444',
+        '--font-ui': "'JetBrains Mono', 'Courier New', monospace",
+        '--plasma-cyan': '#33ff66',
+        '--plasma-purple': '#ffb000',
+        '--plasma-magenta': '#33ff66',
+        '--plasma-green': '#33ff66',
+        '--plasma-gold': '#ffb000',
+        '--plasma-red': '#ff4444',
+        '--bg-void': '#040804',
+        '--bg-glass': 'rgba(6, 16, 6, 0.85)',
+        '--bg-glass-heavy': 'rgba(10, 24, 10, 0.95)',
+        '--border-nebula': 'rgba(51, 255, 102, 0.18)',
+        '--border-flare': 'rgba(51, 255, 102, 0.40)'
       },
       light: {
+        '--bg-primary': '#f8fafc',
+        '--bg-secondary': '#ffffff',
+        '--bg-tertiary': '#f1f5f9',
+        '--bg-elevated': '#ffffff',
+        '--bg-hover': 'rgba(15, 23, 42, 0.05)',
+        '--text-primary': '#0f172a',
+        '--text-secondary': '#475569',
+        '--text-muted': '#64748b',
+        '--border': 'rgba(15, 23, 42, 0.12)',
+        '--accent': '#4f46e5',
+        '--accent-hover': '#6366f1',
+        '--cyan': '#0284c7',
+        '--purple': '#7c3aed',
+        '--magenta': '#db2777',
+        '--green': '#16a34a',
+        '--gold': '#d97706',
+        '--red': '#dc2626',
         '--plasma-cyan': '#0284c7',
         '--plasma-purple': '#7c3aed',
         '--plasma-magenta': '#db2777',
@@ -112,13 +279,11 @@ class UIManager {
         '--plasma-gold': '#d97706',
         '--plasma-red': '#dc2626',
         '--bg-void': '#f8fafc',
-        '--bg-glass': 'rgba(255, 255, 255, 0.75)',
-        '--bg-glass-heavy': 'rgba(241, 245, 249, 0.9)',
-        '--border-nebula': 'rgba(15, 23, 42, 0.06)',
-        '--border-flare': 'rgba(15, 23, 42, 0.12)',
-        '--text-primary': '#1e293b',
+        '--bg-glass': 'rgba(255, 255, 255, 0.85)',
+        '--bg-glass-heavy': 'rgba(241, 245, 249, 0.95)',
+        '--border-nebula': 'rgba(15, 23, 42, 0.08)',
+        '--border-flare': 'rgba(15, 23, 42, 0.16)',
         '--text-header': '#0f172a',
-        '--text-muted': '#64748b',
         '--bg-terminal': '#0f172a'
       }
     };
@@ -448,8 +613,27 @@ class UIManager {
     window.dispatchEvent(new CustomEvent('self-learning-updated'));
   }
 
+  clearThemeBlockingStyles() {
+    // Remove ad-hoc [CSS:] style tags that override background/color across the whole page.
+    document.querySelectorAll('style[data-jarrod-css="1"]').forEach((el) => el.remove());
+    // Drop persistent cssOverrides targeting root/html/body/* so theme switches always take effect cleanly.
+    if (Array.isArray(this.state.cssOverrides) && this.state.cssOverrides.length) {
+      const before = this.state.cssOverrides.length;
+      this.state.cssOverrides = this.state.cssOverrides.filter((o) => {
+        const sel = String(o.selector || '').trim().toLowerCase();
+        return !/^(?::root|html|body|\*|html\s*,\s*body|body\s*,\s*html)$/.test(sel);
+      });
+      if (this.state.cssOverrides.length !== before) {
+        this.applyCSSOverrides();
+        this.save();
+      }
+    }
+  }
+
   applyTheme(name) {
-    const themeVars = this.themes[name] || this.themes.neon;
+    const aliases = { '90s': 'retro', '90s-retro': 'retro', terminal: 'retro', crt: 'retro', dark: 'neon' };
+    const resolved = aliases[name] || name;
+    const themeVars = this.themes[resolved] || this.themes.neon;
     let styleTag = document.getElementById('theme-vars');
     if (!styleTag) {
       styleTag = document.createElement('style');
@@ -465,16 +649,17 @@ class UIManager {
     styleTag.textContent = css;
 
     if (document.body) {
-      if (name === 'light') {
+      if (resolved === 'light') {
         document.body.classList.add('light-mode');
       } else {
         document.body.classList.remove('light-mode');
       }
+      document.body.dataset.theme = resolved;
     }
 
     // Dispatch theme change event
-    window.dispatchEvent(new CustomEvent('ui-theme-changed', { detail: { theme: name } }));
-    console.log(`[UIManager] Applied theme: ${name}`);
+    window.dispatchEvent(new CustomEvent('ui-theme-changed', { detail: { theme: resolved } }));
+    console.log(`[UIManager] Applied theme: ${resolved}`);
   }
 
   addCSSOverride(selector, rules, priority = 1) {
@@ -634,6 +819,8 @@ class UIManager {
       { icon: '◻', label: '/theme mono', hint: 'Switch to Monochrome theme', action: () => this.setTheme('mono') },
       { icon: '🪐', label: '/theme cosmos', hint: 'Switch to Cosmos theme', action: () => this.setTheme('cosmos') },
       { icon: '💚', label: '/theme matrix', hint: 'Switch to Matrix theme', action: () => this.setTheme('matrix') },
+      { icon: '💾', label: '/theme retro', hint: 'Switch to Retro 90s terminal theme', action: () => this.setTheme('retro') },
+      { icon: '☀️', label: '/theme light', hint: 'Switch to Light theme', action: () => this.setTheme('light') },
       { icon: '💻', label: '/switch console', hint: 'Open Console tab', action: () => window.dispatchEvent(new CustomEvent('cmd-switch-tab', { detail: 'logs' })) },
       { icon: '🧠', label: '/switch neural', hint: 'Open Neural Map tab', action: () => window.dispatchEvent(new CustomEvent('cmd-switch-tab', { detail: 'neural' })) },
       { icon: '📊', label: '/switch metrics', hint: 'Open Metrics tab', action: () => window.dispatchEvent(new CustomEvent('cmd-switch-tab', { detail: 'metrics' })) },
@@ -697,7 +884,13 @@ class UIManager {
   render(zoneId) {
     const container = document.getElementById(`zone-${zoneId}`);
     if (!container) return;
-    container.innerHTML = '';
+    // Remove only previously rendered UI Builder components so static forms (e.g. #zone-config-panel,
+    // #zone-ai-toolbar) are never wiped out on hydration or reset.
+    if (typeof container.querySelectorAll === 'function') {
+      container.querySelectorAll('.ui-component').forEach((node) => node.remove());
+    } else {
+      container.innerHTML = '';
+    }
 
     const components = this.state.components.filter(c => c.zone === zoneId);
     for (const comp of components) {
@@ -938,7 +1131,8 @@ class UIManager {
       propsInput.value = JSON.stringify(editProps, null, 2);
       
       document.getElementById('uib-btn-submit').textContent = 'UPDATE COMPONENT';
-      document.getElementById('uib-btn-cancel-edit').style.display = 'inline-block';
+      const cancelBtn = document.getElementById('uib-btn-cancel-edit');
+      if (cancelBtn) { cancelBtn.classList.remove('hidden'); cancelBtn.style.display = 'inline-block'; }
     }
   }
 

@@ -55,6 +55,31 @@ body {
   overflow: hidden;
 }
 
+body.phone .desktop-say-btn { display: none !important; }
+.desktop-say-btn {
+  margin-top: 6px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 11px;
+  padding: 2px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: color 0.15s, border-color 0.15s;
+}
+.desktop-say-btn:hover, .desktop-say-btn.speaking {
+  color: var(--cyan);
+  border-color: var(--cyan);
+}
+.tool-progress-indicator {
+  margin-top: 6px;
+  opacity: 0.85;
+  font-size: 11px;
+}
+
 body.light-mode {
   --bg-primary: #f8fafc;
   --bg-secondary: #ffffff;
@@ -569,7 +594,7 @@ body.light-mode {
   transform: rotate(-90deg);
 }
 
-.metric-ring .ring-track {
+.ring-track {
   fill: none;
   stroke: rgba(255, 255, 255, 0.06);
   stroke-width: 10;
@@ -579,7 +604,7 @@ body.light-mode {
   fill: none;
   stroke-width: 10;
   stroke-linecap: round;
-  transition: stroke-dashoffset 0.6s ease;
+  transition: stroke-dasharray 0.6s ease, stroke-dashoffset 0.6s ease;
 }
 
 .ring-cyan {
@@ -1029,6 +1054,12 @@ body.light-mode {
   border-radius: 12px;
 }
 
+.metric-card-ring {
+  position: relative;
+  width: 120px;
+  height: 120px;
+}
+
 .metric-card svg {
   width: 120px;
   height: 120px;
@@ -1427,7 +1458,7 @@ input, textarea, select {
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 20px;
   padding: 4px 8px 4px 12px;
-  backdrop-filter: blur(12px);
+  backdrop-filter: none;
   transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
 }
@@ -1539,3 +1570,343 @@ input, textarea, select {
 
 .config-workspace-path { color: var(--text-muted); font-size: 11px; font-family: var(--font-mono); max-width: 40ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* ── Downloads tab ─────────────────────────────────────────────────────────── */
+.dl-body { display: flex; flex-direction: column; gap: 12px; }
+.dl-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.dl-input { flex: 1 1 220px; min-width: 0; padding: 8px 12px; font-family: var(--font-mono); font-size: 12px; color: var(--text-primary); background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 6px; }
+.dl-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dl-status:empty { display: none; }
+.dl-status { margin: 0; font-size: 12px; color: var(--text-secondary); }
+.dl-status.is-error { color: var(--red); }
+.dl-card { padding: 16px; display: flex; flex-direction: column; gap: 10px; background: rgba(0, 0, 0, 0.4); border: 1px solid var(--border); border-radius: 12px; }
+.dl-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.dl-card-head .update-title { border-bottom: 0; padding-bottom: 0; }
+.dl-list { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.dl-empty { color: var(--text-muted); font-size: 12px; }
+.dl-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 8px 10px; background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 8px; }
+.dl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-primary); }
+.dl-meta { grid-column: 1 / -1; font-size: 11px; color: var(--text-secondary); font-family: var(--font-mono); overflow-wrap: anywhere; }
+.dl-meta.is-error { color: var(--red); }
+.dl-bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--bg-hover); overflow: hidden; }
+.dl-bar > span { display: block; height: 100%; width: 0; background: var(--cyan); border-radius: 3px; transition: width 0.25s; }
+.dl-bar.is-unknown > span { width: 30%; animation: dl-slide 1.2s ease-in-out infinite; }
+.dl-bar.is-done > span { background: var(--green); }
+.dl-bar.is-failed > span { background: var(--red); }
+@keyframes dl-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(340%); } }
+@media (prefers-reduced-motion: reduce) { .dl-bar.is-unknown > span { animation: none; width: 100%; opacity: 0.5; } .dl-bar > span { transition: none; } }
+.dl-file { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 8px; font-size: 12px; }
+.dl-file:hover { background: var(--bg-hover); }
+.dl-file .dl-name { flex: 1; }
+.dl-file .dl-size { color: var(--text-muted); font-family: var(--font-mono); font-size: 11px; }
+.dl-folder-btn { all: unset; cursor: pointer; display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 10px; border-radius: 8px; font-size: 12px; color: var(--text-primary); box-sizing: border-box; }
+.dl-folder-btn:hover { background: var(--bg-hover); }
+.dl-folder-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dl-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; font-size: 12px; color: var(--text-muted); }
+.dl-crumbs button { all: unset; cursor: pointer; padding: 2px 6px; border-radius: 4px; color: var(--cyan); }
+.dl-crumbs button:hover { background: var(--bg-hover); }
+.dl-crumbs button:focus-visible { outline: 2px solid var(--accent); }
+.dl-crumbs [aria-current] { color: var(--text-primary); cursor: default; }
+
+
+/* Live thinking progress percentage */
+.thinking-indicator .thinking-percent {
+  margin-left: 8px;
+  font-size: 0.72em;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--accent, #7c5cff);
+  background: color-mix(in srgb, var(--accent, #7c5cff) 14%, transparent);
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+/* ─────────────────────────────────────────────────────────────────────────────
+   DESIGN POLISH LAYER
+   Additive only: tokens, depth, type rhythm and focus states. Layout
+   (widths, heights, flex order) is never touched here, so the responsive
+   rules in responsive.css and the phone edition in phone.css keep working.
+   Colours come from theme variables; theme switching still repaints
+   everything because no colour is hardcoded to a theme value.
+   ───────────────────────────────────────────────────────────────────────────── */
+
+:root {
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.30);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.38);
+  --ring: color-mix(in srgb, var(--accent) 72%, white);
+  --surface-tint: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+/* Softer, rounded focus ring that follows the accent colour. */
+.btn:focus-visible,
+.tab:focus-visible,
+.chat-item-link:focus-visible,
+.status-badge:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* ── Type rhythm ──────────────────────────────────────────────────────────── */
+.panel-title {
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+}
+
+.tab-title,
+.panel-title {
+  text-wrap: balance;
+}
+
+.bot-text,
+.user-bubble {
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+/* ── Header: a little depth instead of a flat slab ────────────────────────── */
+.header {
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--text-primary) 4%, transparent), transparent),
+    var(--bg-secondary);
+  box-shadow: var(--shadow-sm), inset 0 1px 0 color-mix(in srgb, var(--text-primary) 6%, transparent);
+}
+
+.status-badge {
+  border-radius: var(--radius-xl);
+  transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease;
+}
+
+.status-badge:hover {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+  color: var(--text-primary);
+}
+
+.status-dot {
+  transition: box-shadow 0.25s ease, background 0.25s ease;
+}
+
+/* ── Sidebar panels ───────────────────────────────────────────────────────── */
+.panel {
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.panel:hover {
+  border-color: color-mix(in srgb, var(--accent) 22%, var(--border));
+  box-shadow: var(--shadow-sm);
+}
+
+.status-item {
+  padding: 3px 0;
+}
+
+.metric-ring {
+  filter: none;
+  transition: transform 0.2s ease;
+}
+
+.panel:hover .metric-ring {
+  transform: translateY(-1px);
+}
+
+/* ── Tabs: crisper active state ───────────────────────────────────────────── */
+.tab {
+  position: relative;
+  transition: color 0.16s ease, background 0.16s ease;
+}
+
+.tab:hover {
+  background: var(--bg-hover);
+}
+
+.tab.active {
+  color: var(--text-primary);
+  border-bottom-color: var(--accent);
+}
+
+/* ── Buttons ──────────────────────────────────────────────────────────────── */
+.btn {
+  border-radius: var(--radius-md);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease,
+              transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-sm);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(0);
+  box-shadow: none;
+}
+
+.btn-send {
+  background-image: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 60%, var(--magenta)));
+  border-color: transparent;
+  border-radius: var(--radius-md);
+  letter-spacing: 0.05em;
+  box-shadow: var(--shadow-sm);
+}
+
+.btn-send:hover:not(:disabled) {
+  filter: brightness(1.08);
+  box-shadow: var(--shadow-md);
+}
+
+.btn-send.btn-stop {
+  background-image: linear-gradient(135deg, var(--red), color-mix(in srgb, var(--red) 62%, var(--magenta)));
+}
+
+.btn-attach {
+  border-radius: var(--radius-md);
+}
+
+/* ── Chat bubbles: softer, readable, less "notebook margin" ───────────────── */
+.ai-chat-msg {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  animation: msg-rise 0.22s ease both;
+}
+
+@keyframes msg-rise {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.user-bubble {
+  border-left-width: 0;
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--border));
+  background: linear-gradient(180deg, var(--surface-tint), transparent), var(--bg-elevated);
+  border-bottom-right-radius: var(--radius-sm);
+}
+
+.bot-bubble {
+  border-left-width: 0;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--text-primary) 2.5%, var(--bg-primary));
+  border-bottom-left-radius: var(--radius-sm);
+}
+
+.sender-label {
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  opacity: 0.9;
+}
+
+.bot-text pre {
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-primary) 5%, transparent);
+}
+
+.bot-text a:hover {
+  text-decoration-thickness: 2px;
+}
+
+/* ── Composer: one clear focus target ─────────────────────────────────────── */
+.chat-input-area {
+  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--text-primary) 2%, transparent));
+}
+
+.chat-input-area textarea {
+  border-radius: var(--radius-md);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+
+.chat-input-area textarea:focus {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+/* ── Forms and terminal ───────────────────────────────────────────────────── */
+.form-input,
+.form-select,
+.form-textarea {
+  border-radius: var(--radius-md);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.form-input:focus,
+.form-select:focus,
+.form-textarea:focus {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.terminal {
+  border-radius: var(--radius-md);
+}
+
+/* ── Saved chats ──────────────────────────────────────────────────────────── */
+.chat-item-link {
+  border-radius: var(--radius-md);
+  background: transparent;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.chat-item-link:hover {
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--border));
+  color: var(--text-primary);
+}
+
+.chat-item-link.active-chat {
+  background: var(--surface-tint);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+/* ── Scrollbars: visible but quiet ────────────────────────────────────────── */
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text-primary) 14%, transparent);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text-primary) 24%, transparent);
+}
+
+/* ── Boot loader ──────────────────────────────────────────────────────────── */
+.boot-progress {
+  position: relative;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+}
+
+.boot-progress-fill {
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.boot-loader .boot-title {
+  letter-spacing: -0.01em;
+}
+
+/* ── Motion and contrast preferences ──────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .ai-chat-msg { animation: none; }
+  .btn:hover:not(:disabled),
+  .panel:hover .metric-ring,
+  .metric-ring {
+    transform: none;
+  }
+  .btn, .tab, .panel, .status-badge, .chat-item-link, .chat-input-area textarea {
+    transition: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .bot-bubble,
+  .user-bubble,
+  .panel,
+  .header {
+    border-color: var(--text-muted);
+  }
+  .status-badge,
+  .btn {
+    border-color: var(--text-muted);
+  }
+}

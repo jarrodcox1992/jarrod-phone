@@ -63,6 +63,32 @@ contextBridge.exposeInMainWorld('ElectronAgent', {
   stopPackageScript: (name) => ipcRenderer.send('stop-package-script', name),
 
   // ── AI Chat ───────────────────────────────────────────────────────────────
+  getConnections: () => ipcRenderer.invoke('get-connections'),
+  // A real phone notification (Termux, or a linked phone). Resolves true when it was shown.
+  notifyDevice: (title, body) => ipcRenderer.invoke('notify-device', title, body),
+  webSearch: (query) => ipcRenderer.invoke('web-search', query),
+  addReminder: (when, message) => ipcRenderer.invoke('reminder-add', when, message),
+  listReminders: () => ipcRenderer.invoke('reminder-list'),
+  cancelReminder: (id) => ipcRenderer.invoke('reminder-cancel', id),
+  // ── Downloads (downloads.js): folders under the downloads folder, progress events ──
+  downloadsInfo: () => ipcRenderer.invoke('downloads-info'),
+  listDownloads: () => ipcRenderer.invoke('downloads-list'),
+  startDownload: (url, folder, name) => ipcRenderer.invoke('downloads-start', url, folder, name),
+  cancelDownload: (id) => ipcRenderer.invoke('downloads-cancel', id),
+  clearDownloads: () => ipcRenderer.invoke('downloads-clear'),
+  listDownloadFolder: (folder) => ipcRenderer.invoke('downloads-folder-list', folder),
+  createDownloadFolder: (folder) => ipcRenderer.invoke('downloads-folder-create', folder),
+  revealDownloadFolder: (folder) => ipcRenderer.invoke('downloads-folder-reveal', folder),
+  onDownloadUpdate: (callback) => {
+    const subscription = (_event, item) => callback(item);
+    ipcRenderer.on('download-update', subscription);
+    return () => ipcRenderer.removeListener('download-update', subscription);
+  },
+  readUrl: (url) => ipcRenderer.invoke('read-url', url),
+  takeScreenshot: () => ipcRenderer.invoke('take-screenshot'),
+  readImageFile: (p) => ipcRenderer.invoke('read-image-file', p),
+  listScreenshots: () => ipcRenderer.invoke('list-screenshots'),
+  aiReadFile: (p) => ipcRenderer.invoke('ai-read-file', p),
   askAI: (prompt, history, sysPrompt, contextImages) => ipcRenderer.invoke('ai-chat-prompt', { prompt, history, sysPrompt, contextImages }),
   cancelAi: () => ipcRenderer.send('cancel-ai-request'),
   onAiChunk: (callback) => {
@@ -110,7 +136,7 @@ contextBridge.exposeInMainWorld('ElectronAgent', {
   // server's machine); only if the tab is blocked does the server open them instead.
   openExternalUrl: (url) => {
     if (!/^https?:\/\//i.test(String(url))) return;
-    const tab = typeof window !== 'undefined' && window.open ? window.open(String(url), '_blank') : null;
+    const tab = typeof window !== 'undefined' && window.open ? window.open(String(url), '_blank', 'noopener,noreferrer') : null;
     if (tab) { try { tab.opener = null; } catch (e) { /* cross-origin already */ } return; }
     ipcRenderer.send('open-external-url', url);
   },
@@ -166,6 +192,7 @@ contextBridge.exposeInMainWorld('ElectronAgent', {
   findSystemKeys: () => ipcRenderer.invoke('find-system-keys'),
   listProviderModels: (provider, key) => ipcRenderer.invoke('list-provider-models', { provider, key }),
   fetchAvailableModels: (provider, apiKey) => ipcRenderer.invoke('fetch-available-models', { provider, apiKey }),
+  aiKeyHint: (provider) => ipcRenderer.invoke('ai-key-hint', { provider }),
   installApiKey: (provider, key) => ipcRenderer.invoke('install-api-key', { provider, key }),
   loadUiState: () => ipcRenderer.invoke('load-ui-state'),
   saveUiState: (content) => ipcRenderer.invoke('save-ui-state', content),
@@ -204,6 +231,11 @@ contextBridge.exposeInMainWorld('ElectronAgent', {
   clearAlert: (id) => ipcRenderer.invoke('clear-alert', { id }),
   scheduleTask: (id, intervalMs, command, once) => ipcRenderer.invoke('schedule-task', { id, intervalMs, command, once }),
   cancelSchedule: (id) => ipcRenderer.invoke('cancel-schedule', { id }),
+  cancelAllSchedules: () => ipcRenderer.invoke('cancel-all-schedules'),
+  getGodMode: () => ipcRenderer.invoke('get-god-mode'),
+  setGodMode: (enabled) => ipcRenderer.invoke('set-god-mode', enabled),
+  setProvider: (provider, model) => ipcRenderer.invoke('set-provider', { provider, model }),
+  updateConfig: (patch) => ipcRenderer.invoke('update-config', patch),
   onTriggerIgnition: (callback) => {
     const subscription = () => callback();
     ipcRenderer.on('trigger-ignition', subscription);

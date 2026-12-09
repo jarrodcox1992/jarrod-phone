@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#0a0a14">
   <!-- Content Security Policy: only this app's own scripts may run (no inline or remote
        script). Inline styles stay allowed because the UI builds styled HTML at runtime.
@@ -22,6 +22,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="responsive.css">
+  <link rel="stylesheet" href="polish.css">
   <link rel="stylesheet" href="phone.css">
 </head>
 <body>
@@ -343,8 +344,9 @@
                 <div id="ai-chat-body" class="chat-messages"></div>
                 <div class="chat-input-area">
                   <div id="ai-image-preview" class="ai-image-preview hidden"></div>
-                  <input type="file" id="ai-image-input" accept="image/*" class="hidden" />
-                  <button id="btn-attach-file" class="btn btn-ghost btn-attach" type="button" title="Attach an image (or paste / drop one)" aria-label="Attach an image">📎</button>
+                  <input type="file" id="ai-image-input" accept="image/*,video/*" multiple class="hidden" />
+                  <button id="btn-attach-file" class="btn btn-ghost btn-attach" type="button" title="Attach photos or videos (or paste / drop them)" aria-label="Attach photos or videos">📎</button>
+                  <button id="btn-screenshot" class="btn btn-ghost btn-attach" type="button" title="Take a screenshot and attach it" aria-label="Take a screenshot">📸</button>
                   <textarea id="ai-chat-input" placeholder="Ask Jarrod anything… (Enter sends, Shift+Enter for a new line)" rows="1" aria-label="Message"></textarea>
                   <button id="btn-ai-send" class="btn btn-send">SEND</button>
                 </div>
@@ -528,6 +530,7 @@
                     <button class="btn" data-theme="mono">◻ MONO</button>
                     <button class="btn btn-purple" data-theme="cosmos">🪐 COSMOS</button>
                     <button class="btn btn-green" data-theme="matrix">💚 MATRIX</button>
+                    <button class="btn btn-green" data-theme="retro">💾 RETRO 90s</button>
                     <button class="btn" data-theme="light">☀️ LIGHT</button>
                   </div>
                 </div>

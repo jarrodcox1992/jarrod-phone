@@ -1,0 +1,141 @@
+/* ==========================================================================
+   polish.css — visual refinement layer ONLY.
+   Loaded last so it wins the cascade. Uses existing theme tokens (with
+   fallbacks) so user themes keep working. No layout or sizing rules.
+   ========================================================================== */
+
+/* --- Global feel ---------------------------------------------------------- */
+* { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+html { scroll-behavior: smooth; }
+
+::selection {
+  background: color-mix(in srgb, var(--accent, #6366f1) 42%, transparent);
+  color: var(--text-primary, #f5f5f5);
+}
+
+/* Slim, unobtrusive scrollbars */
+* { scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--text-muted, #888) 55%, transparent) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text-muted, #888) 45%, transparent);
+  border: 3px solid transparent; background-clip: content-box; border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text-secondary, #aaa) 60%, transparent);
+  background-clip: content-box;
+}
+
+/* --- Header -------------------------------------------------------------- */
+body:not(.phone) .header {
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  background: color-mix(in srgb, var(--bg-secondary, #16161a) 82%, transparent);
+  border-bottom: 1px solid var(--border, #2a2a32);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--accent, #6366f1) 18%, transparent),
+              0 8px 28px -20px rgba(0, 0, 0, 0.9);
+}
+
+body:not(.phone) .header-title h1 {
+  letter-spacing: -0.02em;
+  background: linear-gradient(92deg,
+              var(--text-primary, #f5f5f5) 20%,
+              color-mix(in srgb, var(--accent, #6366f1) 85%, var(--text-primary, #f5f5f5)) 100%);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.header-title .version { letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.75; }
+
+/* --- Sidebar ------------------------------------------------------------- */
+.sidebar {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--bg-tertiary, #111114) 55%, var(--bg-primary, #0d0d10)) 0%,
+    var(--bg-primary, #0d0d10) 100%);
+  border-right: 1px solid var(--border, #2a2a32);
+}
+.sidebar button, .sidebar .btn-ghost {
+  border-radius: 9px;
+  transition: background-color .16s ease, color .16s ease, transform .12s ease;
+}
+.sidebar button:hover, .sidebar .btn-ghost:hover {
+  background: var(--bg-hover, #1e1e24); color: var(--text-primary, #f5f5f5);
+}
+.sidebar button:active { transform: scale(0.985); }
+
+/* --- Buttons ------------------------------------------------------------- */
+.btn {
+  border-radius: 9px; letter-spacing: 0.01em;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease,
+              box-shadow .18s ease, transform .12s ease;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+}
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--bg-primary, #0d0d10),
+              0 0 0 4px color-mix(in srgb, var(--accent, #6366f1) 65%, transparent);
+}
+.btn-send {
+  font-weight: 600;
+  box-shadow: 0 2px 12px -4px color-mix(in srgb, var(--accent, #6366f1) 75%, transparent),
+              inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+.btn-send:hover:not(:disabled) {
+  box-shadow: 0 4px 18px -4px color-mix(in srgb, var(--accent, #6366f1) 85%, transparent),
+              inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+.btn-ghost { border-color: transparent; }
+.btn-ghost:hover:not(:disabled) { border-color: var(--border, #2a2a32); }
+
+/* --- Chat bubbles -------------------------------------------------------- */
+body:not(.phone) .bot-bubble, body:not(.phone) .user-bubble {
+  border-radius: 14px; line-height: 1.62;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28), 0 10px 26px -18px rgba(0, 0, 0, 0.85);
+  animation: polish-rise .22s ease-out both;
+}
+body:not(.phone) .bot-bubble {
+  border: 1px solid var(--border, #2a2a32);
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--bg-elevated, #1c1c22) 92%, var(--accent, #6366f1)) 0%,
+    var(--bg-elevated, #1c1c22) 100%);
+}
+body:not(.phone) .user-bubble {
+  border: 1px solid color-mix(in srgb, var(--accent, #6366f1) 42%, transparent);
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--accent, #6366f1) 26%, var(--bg-elevated, #1c1c22)) 0%,
+    color-mix(in srgb, var(--accent, #6366f1) 15%, var(--bg-elevated, #1c1c22)) 100%);
+}
+
+/* --- Panels / cards / badges -------------------------------------------- */
+.panel {
+  border-radius: 13px; border: 1px solid var(--border, #2a2a32);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 14px 34px -26px rgba(0, 0, 0, 0.9);
+}
+.status-badge {
+  border-radius: 999px; letter-spacing: 0.04em;
+  box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent) inset;
+}
+
+/* --- Inputs -------------------------------------------------------------- */
+input:focus-visible, textarea:focus-visible {
+  outline: none;
+  border-color: color-mix(in srgb, var(--accent, #6366f1) 70%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #6366f1) 20%, transparent);
+}
+textarea { line-height: 1.55; }
+
+/* --- Code ---------------------------------------------------------------- */
+pre, code { border-radius: 8px; }
+pre { border: 1px solid var(--border, #2a2a32); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03); }
+
+/* --- Motion -------------------------------------------------------------- */
+@keyframes polish-rise {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .bot-bubble, .user-bubble { animation: none; }
+  .btn, .sidebar button, .sidebar .btn-ghost { transition: none; }
+}

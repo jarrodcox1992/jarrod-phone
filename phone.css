@@ -1,191 +1,390 @@
-/* Phone edition layout. Chat first: a slim header, one panel at a time, a bottom tab
-   bar, and saved chats in a slide-out drawer. Mac-only controls (watcher, project app,
-   builds, npm tasks, share hub, system panels) are hidden because they need the Mac.
-   Uses the app's own theme variables, so [THEME] tags still restyle everything. */
+/* Phone edition layout — clean, minimal, chat first.
+   One top bar, the chat as the start screen, four bottom tabs (Chat, Console, System,
+   Settings; Tasks opens from System), saved chats in a drawer, and grouped Settings.
+   Colours come only from the app's theme variables (style.css :root), so themes still apply.
+   Spacing, radius and type use the phone tokens below (base 4px). */
 
-body.phone { overflow: hidden; }
-body.phone .app {
-  height: 100vh; height: 100dvh; min-height: 0 !important; padding: 0 !important; gap: 0 !important;
-  display: flex; flex-direction: column; max-width: 760px; margin: 0 auto;
+body.phone {
+  --ph-1: 4px; --ph-2: 8px; --ph-3: 12px; --ph-4: 16px; --ph-5: 20px; --ph-6: 24px; --ph-8: 32px;
+  --ph-r-sm: 8px; --ph-r-md: 12px; --ph-r-lg: 16px; --ph-r-pill: 999px;
+  --ph-tap: 44px;
+  --ph-text-xs: 11px; --ph-text-sm: 13px; --ph-text-md: 15px; --ph-text-lg: 17px; --ph-text-xl: 22px;
+  overflow: hidden;
+  background: var(--bg-primary);
 }
+body.phone .app {
+  height: 100vh; height: 100dvh; height: var(--ph-vh, 100dvh); min-height: 0 !important; padding: 0 !important; gap: 0 !important;
+  display: flex; flex-direction: column; max-width: 760px; margin: 0 auto; overflow: hidden;
+}
+/* Quiet the desktop HUD's idle effects on a phone, while still allowing explicit pulse/AI animations. */
+body.phone .panel:not(.ai-anim), body.phone .panel-card:not(.ai-anim), body.phone .header:not(.ai-anim), body.phone .main:not(.ai-anim), body.phone .btn:not(.ai-anim) {
+  box-shadow: none !important; backdrop-filter: none !important;
+}
+body.phone .panel:not(.screen-pulse-active):not(.ai-anim),
+body.phone .panel-card:not(.screen-pulse-active):not(.ai-anim),
+body.phone .header:not(.screen-pulse-active):not(.ai-anim) {
+  animation: none;
+}
+body.phone #quantum-loader { display: none !important; }
 
-/* ── Header: logo, name, AI status ─────────────────────────────────────── */
+/* ── Top bar: drawer button, name + open chat, new chat, AI light ─────────── */
 body.phone .header {
   height: auto !important; min-height: 0; flex: none; flex-wrap: nowrap !important;
-  padding: calc(8px + env(safe-area-inset-top)) 14px 8px !important; gap: 10px;
-  border-radius: 0; border-left: 0; border-right: 0; border-top: 0;
+  padding: calc(var(--ph-1) + env(safe-area-inset-top)) var(--ph-2) var(--ph-1) !important; gap: var(--ph-1);
+  border: 0 !important; border-bottom: 1px solid var(--border) !important; border-radius: 0; background: var(--bg-primary) !important;
 }
-body.phone .header-center,
+body.phone .header-center, body.phone .logo,
 body.phone #mon-watcher, body.phone #mon-app, body.phone #mon-master, body.phone #mon-nexus,
 body.phone #mon-clock, body.phone #memory-indicator { display: none !important; }
-body.phone .header-left { gap: 10px; min-width: 0; }
-body.phone .logo-img { width: 32px; height: 32px; }
-body.phone .header-title h1 { font-size: 16px; letter-spacing: .04em; margin: 0; }
-body.phone .header-title .version { font-size: 11px; }
-body.phone .header-right { margin-left: auto !important; flex-wrap: nowrap !important; gap: 8px; }
-body.phone #mon-ai { font-size: 11px; padding: 6px 10px; white-space: nowrap; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; }
-body.phone .personality-banner { margin: 6px 10px 0; font-size: 13px; }
+body.phone .header-left { flex: 1 1 auto; gap: var(--ph-1); min-width: 0; }
+body.phone .header-title { min-width: 0; display: flex; flex-direction: column; }
+body.phone .header-title .version { display: none; }
+body.phone .header-title h1 {
+  margin: 0; font: 600 var(--ph-text-md)/1.2 var(--font-ui); letter-spacing: 0; text-transform: none;
+  color: var(--text-primary); background: none; -webkit-text-fill-color: currentColor; text-shadow: none;
+}
+body.phone .header .phone-chat-title {
+  font-size: var(--ph-text-xs); line-height: 1.3; color: var(--text-muted); max-width: 56vw;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+body.phone-lite #btn-attach-file, body.phone-lite #btn-screenshot { display: none !important; }
+body.phone .header-right { margin-left: auto !important; flex-wrap: nowrap !important; gap: var(--ph-1); align-items: center; }
+body.phone .personality-banner { margin: var(--ph-2) var(--ph-3) 0; font-size: var(--ph-text-sm); }
+body.phone #mon-ai {
+  padding: 0 !important; width: var(--ph-6); height: var(--ph-tap); border: 0 !important; background: none !important;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+body.phone #mon-ai .monitor-text { display: none; }
+body.phone #mon-ai .status-dot { width: var(--ph-2); height: var(--ph-2); box-shadow: none !important; }
 
-/* ── Body: no sidebar, one tab panel filling the screen ─────────────────── */
+/* Icon buttons: no box until pressed. */
+body.phone .phone-icon-btn {
+  min-width: var(--ph-tap); height: var(--ph-tap); padding: 0 var(--ph-3); border-radius: var(--ph-r-md);
+  font: 500 var(--ph-text-sm) var(--font-ui); background: transparent; color: var(--text-primary);
+  border: 1px solid var(--border); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: var(--ph-2);
+}
+body.phone .phone-icon-btn.round { width: var(--ph-tap); padding: 0; border: 0; }
+body.phone .phone-icon-btn:hover, body.phone .phone-icon-btn:active { background: var(--bg-hover); }
+body.phone .phone-icon-btn svg, body.phone .phone-nav svg, body.phone .ph-row svg { width: 22px; height: 22px; flex: none; }
+body.phone .phone-icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ── Body: one panel at a time ─────────────────────────────────────────────── */
 body.phone .body { flex: 1 1 auto; min-height: 0; flex-direction: column !important; gap: 0 !important; }
 body.phone .sidebar { display: none !important; }
-body.phone .main { flex: 1 1 auto; min-height: 0 !important; border-radius: 0; border: 0; display: flex; flex-direction: column; }
+body.phone .main { flex: 1 1 auto; min-height: 0 !important; border-radius: 0; border: 0 !important; background: var(--bg-primary) !important; display: flex; flex-direction: column; }
 body.phone .main > .tabs { display: none !important; }
 body.phone .tab-content { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
-body.phone .tab-panel.active { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 12px 16px; }
-body.phone .tab-header { flex-wrap: wrap; gap: 8px; }
+body.phone .tab-panel.active { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: var(--ph-4) var(--ph-4) var(--ph-6); }
+body.phone .tab-header { flex-wrap: wrap; gap: var(--ph-2); align-items: center; margin-bottom: var(--ph-3); padding: 0 !important; border: 0 !important; background: none !important; }
+body.phone .tab-title {
+  font: 600 var(--ph-text-xl)/1.2 var(--font-ui) !important; letter-spacing: 0 !important; text-transform: none !important;
+  color: var(--text-primary) !important; background: none !important; -webkit-text-fill-color: currentColor;
+}
+body.phone .tab-header .btn { margin-left: auto; }
 
-/* ── Chat ──────────────────────────────────────────────────────────────── */
+/* Buttons from the desktop HUD, quietened. */
+body.phone .btn {
+  min-height: var(--ph-tap); border-radius: var(--ph-r-md) !important; font: 500 var(--ph-text-sm) var(--font-ui) !important;
+  letter-spacing: 0 !important; text-transform: none !important; text-shadow: none !important;
+  background: var(--bg-tertiary) !important; color: var(--text-primary) !important; border: 1px solid var(--border) !important;
+}
+body.phone .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ── Chat ──────────────────────────────────────────────────────────────────── */
 body.phone #tab-content-ai.active { padding: 0; overflow: hidden; display: flex; }
 body.phone .ai-layout { flex: 1 1 auto; min-height: 0; flex-direction: column !important; gap: 0 !important; position: relative; }
-body.phone .chat-main { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-body.phone .chat-toolbar {
-  display: flex; align-items: center; gap: 8px; padding: 8px 12px; flex: none;
-  border-bottom: 1px solid var(--border);
+body.phone .chat-main { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; background: none !important; border: 0 !important; }
+body.phone .chat-toolbar { display: flex; align-items: center; gap: var(--ph-2); padding: var(--ph-2) var(--ph-3); flex: none; border-bottom: 1px solid var(--border); }
+body.phone .chat-toolbar #btn-load-history,
+body.phone .agent-default-banner { display: none !important; }
+/* The toolbar row stays only while the UI Builder has put a custom component in it. */
+body.phone .chat-toolbar:not(:has(#zone-ai-toolbar > .ui-component)) { display: none !important; }
+body.phone .ai-image-preview {
+  display: flex; flex-wrap: nowrap; overflow-x: auto; gap: var(--ph-2);
+  padding: 0 var(--ph-3) var(--ph-2); margin: 0; max-height: 76px; flex: none;
 }
-body.phone .chat-toolbar #btn-load-history { display: none; }
-body.phone .phone-chat-title { flex: 1; font-size: 13px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-body.phone .phone-icon-btn {
-  min-width: 40px; height: 40px; padding: 0 12px; border-radius: 10px; font: 600 14px var(--font-ui);
-  background: var(--bg-tertiary); color: var(--text-primary); border: 1px solid var(--border); cursor: pointer;
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+body.phone .ai-image-preview.hidden { display: none !important; }
+body.phone .ph-theme-grid {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ph-2);
 }
-body.phone .phone-icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-body.phone .chat-messages { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 12px !important; gap: 12px !important; }
+body.phone .ph-theme-btn {
+  min-height: 40px; padding: 0 var(--ph-2); border-radius: var(--ph-r-sm);
+  border: 1px solid var(--border); background: var(--bg-primary); color: var(--text-primary);
+  font: 500 var(--ph-text-xs) var(--font-ui); cursor: pointer;
+}
+body.phone .ph-theme-btn.active {
+  border-color: var(--accent); background: var(--bg-hover); color: var(--accent-hover);
+}
+body.phone .chat-messages { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--ph-4) !important; gap: var(--ph-4) !important; background: none !important; }
+
+/* Messages: your words in a bubble on the right, Jarrod's as plain text. */
+body.phone .agent-card { display: none !important; }
+body.phone .ai-chat-msg { padding: var(--ph-2) var(--ph-3) !important; font-size: var(--ph-text-md); line-height: 1.55; box-shadow: none !important; }
+body.phone .user-bubble {
+  max-width: 82%; border: 0 !important; border-radius: var(--ph-r-lg) var(--ph-r-lg) var(--ph-1) var(--ph-r-lg) !important;
+  background: var(--accent) !important; color: #fff;
+}
+body.phone .user-bubble .sender-label { display: none; }
+body.phone .bot-bubble { max-width: 100% !important; width: 100%; border: 0 !important; background: none !important; padding: 0 !important; color: var(--text-primary); }
+body.phone .bot-bubble .sender-label {
+  display: block; margin-bottom: var(--ph-1); font: 500 var(--ph-text-xs) var(--font-ui) !important; letter-spacing: 0 !important;
+  text-transform: none; color: var(--text-muted) !important;
+}
+
+/* Empty chat: a greeting and a few suggestions, just above the message box. */
+body.phone .phone-welcome { padding: 0 var(--ph-4) var(--ph-3); display: flex; flex-wrap: wrap; gap: var(--ph-2); }
+body.phone .phone-welcome[hidden] { display: none; }
+body.phone .phone-welcome h2 { flex: 1 0 100%; margin: 0 0 var(--ph-2); font: 600 var(--ph-text-xl)/1.25 var(--font-ui); color: var(--text-primary); }
+body.phone .phone-welcome button {
+  min-height: 40px; padding: var(--ph-2) var(--ph-3); border-radius: var(--ph-r-pill); cursor: pointer;
+  font: 400 var(--ph-text-sm) var(--font-ui); background: transparent; color: var(--text-secondary); border: 1px solid var(--border);
+}
+body.phone .phone-welcome button:active { background: var(--bg-hover); }
+body.phone .phone-welcome button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Message box: one pill holding attach, text and send. */
 body.phone .chat-input-area {
-  flex: none; display: flex; align-items: flex-end; gap: 8px; padding: 8px 10px;
-  border-top: 1px solid var(--border); background: var(--bg-secondary);
+  flex: none; display: flex; flex-wrap: nowrap !important; align-items: flex-end; gap: 0;
+  margin: 0 var(--ph-3) var(--ph-3); padding: var(--ph-1); border-radius: 24px;
+  background: var(--bg-tertiary) !important; border: 1px solid var(--border) !important;
 }
-body.phone #ai-chat-input { font-size: 16px; min-height: 44px; max-height: 30vh; flex: 1 1 auto; border-radius: 14px; padding: 11px 14px; }
-body.phone .btn-attach { min-width: 44px; height: 44px; padding: 0; }
-body.phone .btn-send { min-width: 64px; height: 44px; border-radius: 14px; }
+body.phone .chat-input-area:focus-within { border-color: var(--accent) !important; }
+body.phone #ai-chat-input {
+  flex: 1 1 auto; min-width: 0; width: auto !important; font-size: 16px; line-height: 1.4; min-height: var(--ph-tap); max-height: 30vh;
+  padding: 10px var(--ph-1) !important; border: 0 !important; border-radius: 0 !important; background: transparent !important;
+  color: var(--text-primary); box-shadow: none !important; outline: none;
+}
+body.phone .btn-attach {
+  min-width: var(--ph-tap) !important; height: var(--ph-tap); padding: 0 !important; border-radius: var(--ph-r-pill) !important;
+  border: 0 !important; background: transparent !important; color: var(--text-secondary) !important; font-size: 18px !important;
+}
+body.phone .phone-mic {
+  width: var(--ph-tap); min-width: var(--ph-tap); height: var(--ph-tap); flex: none; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--text-secondary); display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+body.phone .phone-mic svg { width: 22px; height: 22px; }
+body.phone .phone-mic.listening { color: #fff; background: var(--red); animation: ph-listen 1.2s ease-in-out infinite; }
+@keyframes ph-listen { 50% { opacity: .65; } }
+body.phone .phone-mic:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+body.phone .phone-talkback.on { color: var(--accent); }
+body.phone .phone-say {
+  display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; margin-top: var(--ph-1);
+  padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-secondary); cursor: pointer;
+}
+body.phone .phone-say svg { width: 18px; height: 18px; }
+body.phone .phone-say:hover, body.phone .phone-say:active { background: var(--bg-hover); }
+body.phone .phone-say.speaking { color: var(--accent); }
+body.phone .phone-say:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+body.phone .ph-group label.ph-switch { display: flex !important; align-items: center; gap: var(--ph-3); min-height: var(--ph-tap); margin: 0 !important; font: 400 var(--ph-text-sm) var(--font-ui) !important; color: var(--text-primary) !important; cursor: pointer; }
+body.phone .ph-group .ph-switch input { width: 22px !important; min-height: 0 !important; height: 22px !important; flex: none; accent-color: var(--accent); padding: 0 !important; }
+body.phone .btn-send {
+  width: 36px; min-width: 36px !important; height: 36px; min-height: 0 !important; margin: var(--ph-1);
+  padding: 0 !important; border: 0 !important; border-radius: 50% !important; background: var(--accent) !important;
+  font-size: 0 !important; display: inline-flex; align-items: center; justify-content: center; flex: none;
+}
+body.phone .btn-send::after { content: "↑"; font: 600 18px/1 var(--font-ui); color: #fff; }
+body.phone .btn-send.btn-stop::after { content: "■"; font-size: var(--ph-text-sm); }
 
 /* Saved chats: a drawer from the left. */
 body.phone .chat-sidebar {
   position: absolute !important; inset: 0 auto 0 0; z-index: 30; width: min(84vw, 320px) !important; max-height: none !important;
   display: flex !important; flex-direction: column !important; flex-wrap: nowrap !important; align-items: stretch !important;
-  gap: 8px; padding: 14px !important; background: var(--bg-elevated); border-right: 1px solid var(--border) !important; border-bottom: 0 !important;
+  gap: var(--ph-2); padding: var(--ph-4) !important; background: var(--bg-elevated) !important; border: 0 !important; border-right: 1px solid var(--border) !important;
   transform: translateX(-102%); transition: transform .22s ease; box-shadow: 8px 0 30px rgba(0,0,0,.35);
 }
 body.phone .chat-sidebar.open { transform: none; }
-body.phone .chat-sidebar .btn-full { width: 100% !important; flex: none !important; min-height: 44px; }
-body.phone .chat-sidebar .chat-list { flex: 1 1 auto !important; max-height: none !important; overflow-y: auto; }
+body.phone .chat-sidebar .btn-full { width: 100% !important; flex: none !important; justify-content: flex-start; padding: 0 var(--ph-3) !important; }
+body.phone .chat-sidebar .chat-list-header {
+  flex: none !important; flex-basis: auto !important; margin-top: var(--ph-3);
+  font: 500 var(--ph-text-xs) var(--font-ui) !important; letter-spacing: 0 !important; text-transform: none !important; color: var(--text-muted) !important;
+}
+body.phone .chat-sidebar .chat-list { flex: 1 1 auto !important; flex-basis: auto !important; max-height: none !important; overflow-y: auto; }
 body.phone .phone-scrim { position: absolute; inset: 0; z-index: 29; background: rgba(0,0,0,.45); display: none; }
 body.phone .phone-scrim.open { display: block; }
 
-/* ── Bottom tab bar ────────────────────────────────────────────────────── */
+/* ── Bottom tabs ───────────────────────────────────────────────────────────── */
 .phone-nav { display: none; }
 body.phone .phone-nav {
   display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); flex: none;
-  padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); gap: 4px;
-  background: var(--bg-secondary); border-top: 1px solid var(--border);
+  padding: var(--ph-1) var(--ph-2) calc(var(--ph-1) + env(safe-area-inset-bottom)); gap: var(--ph-1);
+  background: var(--bg-primary); border-top: 1px solid var(--border);
 }
 body.phone .phone-nav button {
-  min-height: 52px; border: 0; border-radius: 12px; background: transparent; color: var(--text-muted);
-  font: 600 11px var(--font-ui); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; cursor: pointer;
+  position: relative; min-height: 52px; border: 0; border-radius: var(--ph-r-md); background: transparent; color: var(--text-muted);
+  font: 500 var(--ph-text-xs) var(--font-ui); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer;
 }
-body.phone .phone-nav button .ico { font-size: 20px; line-height: 1; }
-body.phone .phone-nav button[aria-current="page"] { color: var(--text-primary); background: var(--bg-hover); }
-body.phone .phone-nav button[aria-current="page"] .ico { filter: drop-shadow(0 0 6px var(--accent)); }
+body.phone .phone-nav button[aria-current="page"] { color: var(--text-primary); }
+body.phone .phone-nav button[aria-current="page"]::before {
+  content: ""; position: absolute; top: 0; left: 50%; width: 20px; height: 2px; margin-left: -10px; border-radius: 2px; background: var(--accent);
+}
 body.phone .phone-nav button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-
-/* Toasts sit above the tab bar instead of covering the message box. */
-body.phone .toast-container, body.phone #toast-container {
-  left: 10px !important; right: 10px !important; bottom: calc(132px + env(safe-area-inset-bottom)) !important; top: auto !important;
-}
-
-@media (prefers-reduced-motion: reduce) { body.phone .chat-sidebar { transition: none; } }
-
-/* Drawer: header stays at the top, the list fills the rest. */
-body.phone .chat-sidebar .chat-list-header { flex: none !important; flex-basis: auto !important; margin-top: 6px; }
-body.phone .chat-sidebar .chat-list { flex-basis: auto !important; }
-
-/* Smaller notices on a phone. */
-body.phone .toast-notification { padding: 8px 12px !important; font-size: 13px !important; border-radius: 10px; }
-
-/* Settings (app and claude.ai copy): only what applies there. Workspace, watch patterns, commands,
-   provider and key are Mac settings; updates come from republishing this page. */
-body.phone-lite #tab-content-config .tab-actions,
-body.phone-lite #update-section,
-body.phone-lite #tab-content-config .panel:has(#cfg-proj-name) { display: none !important; }
-body.phone-lite #zone-config-panel::before {
-  content: "Workspace, commands and builds are on the Mac version.";
-  display: block; margin: 4px 0 12px; padding: 12px 14px; border-radius: 10px; font-size: 13px; line-height: 1.45;
-  color: var(--text-secondary); background: var(--bg-tertiary); border: 1px solid var(--border);
-}
-
-/* ── Round 2: one top bar, chat-app messages, quieter start ─────────────── */
-/* Header carries the drawer button, chat name, new-chat and the AI light. */
-body.phone .header { padding: calc(6px + env(safe-area-inset-top)) 10px 6px !important; }
-body.phone .header-left { flex: 1 1 auto; }
-body.phone .logo { display: none; }
-body.phone .header-title { min-width: 0; display: flex; flex-direction: column; }
-body.phone .header-title .version { display: none; }
-body.phone .header-title h1 { font-size: 15px; }
-body.phone .header .phone-chat-title { font-size: 12px; color: var(--text-muted); max-width: 52vw; }
-body.phone .phone-icon-btn.round { width: 40px; min-width: 40px; padding: 0; border-radius: 12px; font-size: 18px; }
-body.phone #mon-ai { padding: 0 !important; width: 28px; height: 40px; border: 0 !important; background: none !important; display: inline-flex; align-items: center; justify-content: center; }
-body.phone #mon-ai .monitor-text { display: none; }
-body.phone #mon-ai .status-dot { width: 10px; height: 10px; }
-/* The toolbar row stays only while the UI Builder has put something in it. */
-body.phone .chat-toolbar:not(:has(#zone-ai-toolbar > *)) { display: none !important; }
-
-/* Messages: your words in a bubble on the right, Jarrod's as plain text. */
-body.phone .agent-card { display: none !important; }
-body.phone .ai-chat-msg { padding: 10px 14px !important; font-size: 15px; line-height: 1.5; }
-body.phone .user-bubble { max-width: 82%; border: 0 !important; border-radius: 18px 18px 4px 18px !important; background: var(--accent) !important; color: #fff; }
-body.phone .user-bubble .sender-label { display: none; }
-body.phone .bot-bubble { max-width: 100% !important; width: 100%; border: 0 !important; background: none !important; padding: 2px 4px !important; }
-body.phone .bot-bubble .sender-label { font-size: 11px; letter-spacing: .02em; margin-bottom: 2px; opacity: .85; }
-
-/* Welcome: quick prompts while the chat is empty. */
-body.phone .phone-welcome { padding: 4px 12px 10px; display: flex; flex-wrap: wrap; gap: 8px; }
-body.phone .phone-welcome[hidden] { display: none; }
-body.phone .phone-welcome button {
-  min-height: 40px; padding: 8px 14px; border-radius: 20px; cursor: pointer; font: 500 14px var(--font-ui);
-  background: var(--bg-tertiary); color: var(--text-primary); border: 1px solid var(--border);
-}
-body.phone .phone-welcome button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-
-/* Message box: pill input, round send/stop button. */
-body.phone .chat-input-area { border-top: 0; padding: 6px 10px 8px; }
-body.phone #ai-chat-input { border-radius: 22px; background: var(--bg-tertiary); border: 1px solid var(--border); }
-body.phone .btn-attach { border-radius: 22px; }
-body.phone .btn-send { width: 44px; min-width: 44px !important; height: 44px; padding: 0 !important; border-radius: 50% !important; font-size: 0 !important; display: inline-flex; align-items: center; justify-content: center; }
-body.phone .btn-send::after { content: "↑"; font-size: 22px; font-weight: 700; line-height: 1; }
-body.phone .btn-send.btn-stop::after { content: "■"; font-size: 15px; }
-
-/* Slimmer tab bar, hidden while typing so the keyboard has room. */
-body.phone .phone-nav button { min-height: 46px; font-size: 10.5px; gap: 2px; }
-body.phone .phone-nav button .ico { font-size: 18px; }
+/* Hidden while typing so the keyboard has room. */
 body.phone.typing .phone-nav { display: none; }
 
-/* DeepSeek settings card. */
-body.phone .phone-ai-card { display: grid; gap: 8px; margin: 4px 0 14px; padding: 16px; border-radius: 14px; background: var(--bg-tertiary); border: 1px solid var(--border); }
-body.phone .phone-ai-card h3 { margin: 0; font-size: 16px; color: var(--text-primary); }
-body.phone .phone-ai-card label { font-size: 13px; font-weight: 600; color: var(--text-secondary); margin-top: 4px; }
-body.phone .phone-ai-card input { width: 100%; min-height: 44px; font-size: 16px; padding: 10px 12px; border-radius: 10px; background: var(--bg-primary); color: var(--text-primary); border: 1px solid var(--border); font-family: var(--font-mono); }
+/* Toasts: compact, just above the tabs. */
+body.phone .toast-container, body.phone #toast-container {
+  left: var(--ph-3) !important; right: var(--ph-3) !important; bottom: calc(132px + env(safe-area-inset-bottom)) !important; top: auto !important;
+}
+body.phone .toast-notification {
+  padding: var(--ph-2) var(--ph-3) !important; font-size: var(--ph-text-sm) !important; border-radius: var(--ph-r-md) !important;
+  background: var(--bg-elevated) !important; color: var(--text-primary) !important; border: 1px solid var(--border) !important;
+  box-shadow: 0 4px 16px rgba(0,0,0,.3) !important; backdrop-filter: none !important;
+}
+
+/* ── Console and Tasks ─────────────────────────────────────────────────────── */
+body.phone #tab-content-logs.active { display: flex; flex-direction: column; }
+body.phone .terminal {
+  flex: 1 1 auto; min-height: 0; border-radius: var(--ph-r-md) !important; border: 1px solid var(--border) !important;
+  background: var(--bg-secondary) !important; font-size: 12px !important; line-height: 1.5; padding: var(--ph-3) !important; box-shadow: none !important;
+}
+body.phone .terminal-input {
+  margin-top: var(--ph-2); border-radius: var(--ph-r-md) !important; border: 1px solid var(--border) !important;
+  background: var(--bg-tertiary) !important; padding: 0 var(--ph-3) !important; min-height: var(--ph-tap); box-shadow: none !important;
+}
+body.phone .terminal-input input { font-size: 16px !important; background: transparent !important; border: 0 !important; }
+
+body.phone #package-scripts-grid:empty::before {
+  content: "No npm scripts in this workspace yet."; display: block; padding: var(--ph-4);
+  border-radius: var(--ph-r-lg); border: 1px dashed var(--border); color: var(--text-secondary); font-size: var(--ph-text-sm);
+}
+
+/* ── System: connections, then a quiet list of actions ────────────────────── */
+body.phone .phone-system { flex-direction: column; gap: var(--ph-4); }
+body.phone .phone-system > * { flex: none; }
+body.phone .phone-system .panel, body.phone .phone-system .panel-card,
+body.phone .ph-group {
+  margin: 0 !important; padding: var(--ph-4) !important; border-radius: var(--ph-r-lg) !important;
+  background: var(--bg-secondary) !important; border: 1px solid var(--border) !important;
+}
+body.phone .phone-system .panel-title, body.phone .ph-group-title, body.phone .ph-group > summary {
+  margin: 0 0 var(--ph-2) !important; padding: 0 !important; border: 0 !important;
+  font: 600 var(--ph-text-md)/1.3 var(--font-ui) !important; letter-spacing: 0 !important; text-transform: none !important;
+  color: var(--text-primary) !important; background: none !important; -webkit-text-fill-color: currentColor;
+}
+body.phone .phone-system .build-grid, body.phone .phone-system .btn-grid { gap: var(--ph-2); }
+body.phone .phone-system .ph-rows { display: grid; padding: 0 !important; overflow: hidden; }
+body.phone .ph-row {
+  display: flex; align-items: center; gap: var(--ph-3); min-height: 52px; padding: 0 var(--ph-4);
+  border: 0; border-bottom: 1px solid var(--border); background: transparent; color: var(--text-primary);
+  font: 400 var(--ph-text-md) var(--font-ui); text-align: left; cursor: pointer; width: 100%;
+}
+body.phone .ph-row:last-child { border-bottom: 0; }
+body.phone .ph-row:active { background: var(--bg-hover); }
+body.phone .ph-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+body.phone .ph-row svg { color: var(--text-secondary); }
+body.phone .ph-row .ph-chev { margin-left: auto; color: var(--text-muted); }
+
+/* System Pulse and Diagnostics: label left, value right, one hairline between rows. */
+body.phone .phone-system .pulse-grid, body.phone .phone-system .diagnostics-list { display: grid !important; grid-template-columns: minmax(0, 1fr) !important; gap: 0 !important; }
+body.phone .phone-system .pulse-item, body.phone .phone-system .diagnostic-item {
+  display: flex !important; justify-content: space-between; align-items: center; gap: var(--ph-3);
+  min-height: 40px; padding: var(--ph-2) 0 !important; border: 0 !important; border-bottom: 1px solid var(--border) !important;
+  background: none !important; font: 400 var(--ph-text-md) var(--font-ui) !important; color: var(--text-primary);
+}
+body.phone .phone-system .pulse-item:last-child, body.phone .phone-system .diagnostic-item:last-child { border-bottom: 0 !important; }
+body.phone .phone-system .pulse-label { font: 400 var(--ph-text-md) var(--font-ui) !important; letter-spacing: 0 !important; text-transform: none !important; color: var(--text-secondary) !important; }
+body.phone .phone-system .pulse-item > :last-child, body.phone .phone-system .diagnostic-item > :last-child {
+  min-width: 0; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ph-text-sm) !important;
+}
+
+/* Connections list. */
+body.phone .phone-conn-list { display: grid; gap: 0; }
+body.phone .phone-conn-head { margin: var(--ph-4) 0 var(--ph-1); font: 500 var(--ph-text-xs) var(--font-ui); color: var(--text-muted); }
+body.phone .phone-conn-head:first-child { margin-top: 0; }
+body.phone .phone-conn-row { display: flex; align-items: center; gap: var(--ph-3); padding: var(--ph-2) 0; border-bottom: 1px solid var(--border); min-height: var(--ph-tap); }
+body.phone .phone-conn-row:last-child { border-bottom: 0; }
+body.phone .phone-conn-dot { flex: none; width: var(--ph-2); height: var(--ph-2); border-radius: 50%; background: var(--text-muted); }
+body.phone .phone-conn-dot.ok { background: var(--green); }
+body.phone .phone-conn-text { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; }
+body.phone .phone-conn-text strong { font: 500 var(--ph-text-md) var(--font-ui); color: var(--text-primary); }
+body.phone .phone-conn-text span { font-size: var(--ph-text-sm); color: var(--text-secondary); overflow-wrap: anywhere; }
+body.phone .phone-conn-row .phone-icon-btn { flex: none; height: 36px; }
+
+/* ── Settings: AI first, the rest folded away ─────────────────────────────── */
+body.phone .ph-settings { display: grid; gap: var(--ph-3); margin-bottom: var(--ph-3); }
+body.phone .ph-group { display: grid; gap: var(--ph-3); }
+body.phone details.ph-group { gap: 0; }
+body.phone details.ph-group[open] > :not(summary) { margin-top: var(--ph-3); }
+body.phone .ph-group > summary {
+  margin: 0 !important; list-style: none; cursor: pointer; display: flex; align-items: center; min-height: 28px;
+}
+body.phone .ph-group > summary::-webkit-details-marker { display: none; }
+body.phone .ph-group > summary::after { content: "›"; margin-left: auto; font-size: 20px; color: var(--text-muted); transition: transform .15s ease; }
+body.phone .ph-group[open] > summary::after { transform: rotate(90deg); }
+body.phone .ph-group > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: var(--ph-r-sm); }
+body.phone .ph-group .ph-hint { margin: 0; font-size: var(--ph-text-sm); line-height: 1.45; color: var(--text-secondary); }
+body.phone .ph-group label {
+  display: block !important; margin: 0 0 var(--ph-1) !important; font: 500 var(--ph-text-sm) var(--font-ui) !important;
+  letter-spacing: 0 !important; text-transform: none !important; color: var(--text-secondary) !important;
+}
+body.phone .ph-group input, body.phone .ph-group select, body.phone .ph-group textarea {
+  width: 100% !important; min-height: var(--ph-tap); height: auto !important; font: 16px var(--font-ui) !important;
+  padding: 10px var(--ph-3) !important; border-radius: var(--ph-r-sm) !important;
+  background: var(--bg-primary) !important; color: var(--text-primary) !important; border: 1px solid var(--border) !important; box-shadow: none !important;
+}
+body.phone .ph-group input:focus-visible, body.phone .ph-group select:focus-visible, body.phone .ph-group textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+body.phone .ph-group #cfg-model-status { display: none; }
+body.phone .ph-group .ph-path { font: 13px var(--font-mono) !important; color: var(--text-secondary) !important; overflow-wrap: anywhere; background: none !important; border: 0 !important; padding: 0 !important; }
+body.phone .ph-group .tab-actions { display: flex; flex-wrap: wrap; gap: var(--ph-2); }
+body.phone .ph-group .tab-actions > :not(.btn) { flex: 1 0 100%; font: 13px var(--font-mono); color: var(--text-secondary); overflow-wrap: anywhere; }
+body.phone .ph-group .btn, body.phone .ph-group .btn-action { width: 100% !important; margin: 0 !important; padding: 0 var(--ph-3) !important; }
+body.phone .ph-group .tab-actions .btn { width: auto !important; flex: 1 1 0; }
+body.phone #btn-save-cfg { background: var(--accent) !important; color: #fff !important; border: 0 !important; }
+body.phone #btn-auto-detect-sync {
+  min-height: var(--ph-tap); border-radius: var(--ph-r-md) !important; font: 500 var(--ph-text-sm) var(--font-ui) !important;
+  letter-spacing: 0 !important; background: transparent !important; color: var(--text-primary) !important; border: 1px solid var(--border) !important;
+}
+body.phone .ph-group #directives-list-container { max-height: none !important; padding: 0 !important; }
+body.phone .ph-group .directive-item { background: var(--bg-tertiary) !important; border: 1px solid var(--border) !important; border-radius: var(--ph-r-sm) !important; }
+body.phone .ph-group .directive-item span { font-size: var(--ph-text-sm) !important; color: var(--text-primary) !important; }
+body.phone .ph-group .update-title { display: none; }
+body.phone .ph-hidden { display: none !important; }
+body.phone-full #tab-content-config [style*="grid-template-columns"] { grid-template-columns: minmax(0, 1fr) !important; }
+
+/* Settings in the installed app and the claude.ai copy: only what applies there. */
+body.phone-lite #tab-content-config .tab-actions,
+body.phone-lite:not(.phone-app) #update-section,
+body.phone-lite #tab-content-config .panel:has(#cfg-proj-name) { display: none !important; }
+body.phone-lite #zone-config-panel::before {
+  content: "Workspace, commands and builds are on the full version.";
+  display: block; margin: var(--ph-1) 0 var(--ph-3); padding: var(--ph-3) var(--ph-4); border-radius: var(--ph-r-md); font-size: var(--ph-text-sm); line-height: 1.45;
+  color: var(--text-secondary); background: var(--bg-secondary); border: 1px solid var(--border);
+}
+body.phone-app .phone-update-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--ph-2);
+  padding: 10px var(--ph-3); background: rgba(0, 212, 255, 0.14); border-bottom: 1px solid rgba(0, 212, 255, 0.35);
+  font: 500 var(--ph-text-sm) var(--font-ui); color: var(--text-primary); flex-shrink: 0;
+}
+body.phone-app .phone-update-banner[hidden] { display: none !important; }
+body.phone-app .phone-update-banner-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+body.phone-app .phone-update-banner .phone-primary { min-height: 34px; padding: 0 12px; font-size: 13px; flex: none; }
+body.phone-app .phone-update-banner .phone-icon-btn { min-height: 34px; min-width: 34px; padding: 0 8px; font-size: 13px; }
+body.phone-app #update-section { margin: 0; background: transparent; border: 0; padding: 0; }
+body.phone-app #update-section .update-actions { display: grid; gap: var(--ph-2); }
+
+/* DeepSeek card (installed app). */
+body.phone .phone-ai-card { display: grid; gap: var(--ph-2); margin: 0 0 var(--ph-4); padding: var(--ph-4); border-radius: var(--ph-r-lg); background: var(--bg-secondary); border: 1px solid var(--border); }
+body.phone .phone-ai-card h3 { margin: 0; font: 600 var(--ph-text-md) var(--font-ui); color: var(--text-primary); }
+body.phone .phone-ai-card label { font: 500 var(--ph-text-sm) var(--font-ui); color: var(--text-secondary); margin-top: var(--ph-1); }
+body.phone .phone-ai-card input { width: 100%; min-height: var(--ph-tap); font-size: 16px; padding: 10px var(--ph-3); border-radius: var(--ph-r-sm); background: var(--bg-primary); color: var(--text-primary); border: 1px solid var(--border); font-family: var(--font-mono); }
 body.phone .phone-ai-card input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-body.phone .phone-ai-row { display: flex; gap: 8px; align-items: center; }
+body.phone .phone-ai-row { display: flex; gap: var(--ph-2); align-items: center; }
 body.phone .phone-ai-row input { flex: 1 1 auto; }
-body.phone .phone-ai-row .phone-icon-btn { height: 44px; flex: none; }
-body.phone .phone-primary { flex: 1 1 auto; min-height: 44px; border-radius: 10px; border: 0; background: var(--accent); color: #fff; font: 600 15px var(--font-ui); cursor: pointer; }
+body.phone .phone-ai-row .phone-icon-btn { flex: none; }
+body.phone .phone-primary { flex: 1 1 auto; min-height: var(--ph-tap); border-radius: var(--ph-r-md); border: 0; background: var(--accent); color: #fff; font: 600 var(--ph-text-md) var(--font-ui); cursor: pointer; }
 body.phone .phone-primary:disabled { opacity: .6; }
 body.phone .phone-primary:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
-body.phone .phone-ai-note, body.phone .phone-ai-status { margin: 0; font-size: 13px; line-height: 1.45; color: var(--text-secondary); }
-body.phone .phone-ai-note a { color: var(--cyan); }
+body.phone .phone-ai-note, body.phone .phone-ai-status { margin: 0; font-size: var(--ph-text-sm); line-height: 1.45; color: var(--text-secondary); }
+body.phone .phone-ai-note a { color: var(--accent-hover); }
 body.phone .phone-ai-status { min-height: 1.45em; color: var(--text-primary); }
 
-/* The desktop boot animation only delays a phone; the installed app has its own splash. */
-body.phone #quantum-loader { display: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  body.phone .chat-sidebar, body.phone .ph-group > summary::after { transition: none; }
+  body.phone .phone-mic.listening { animation: none; }
+}
 
-/* ── Full server (Mac, or Android in Termux): System tab and full Settings ── */
-body.phone .phone-system { flex-direction: column; gap: 12px; }
-body.phone .phone-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-body.phone .phone-actions .btn { min-height: 44px; width: 100%; font-size: 13px; }
-body.phone .phone-system .panel { margin: 0; }
-body.phone .phone-system .build-grid, body.phone .phone-system .btn-grid { gap: 8px; }
-body.phone-full #tab-content-config [style*="grid-template-columns"] { grid-template-columns: minmax(0, 1fr) !important; }
-body.phone-full #tab-content-config .tab-actions { flex-wrap: wrap; gap: 8px; }
-body.phone-full #tab-content-config input, body.phone-full #tab-content-config select { font-size: 16px !important; min-height: 44px; }
-body.phone-full #tab-content-scripts .tab-header { flex-wrap: wrap; }
+/* Downloads tab: phone-sized inputs (16px stops the browser zooming in) and touch targets. */
+body.phone .dl-input { font-size: 16px; min-height: var(--ph-tap); }
+body.phone .dl-row .btn, body.phone .dl-item .btn { min-height: var(--ph-tap); }
+body.phone .dl-folder-btn, body.phone .dl-file { min-height: var(--ph-tap); }
+body.phone .dl-card { padding: var(--ph-3); background: var(--bg-secondary); }

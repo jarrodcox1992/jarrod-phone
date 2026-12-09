@@ -13,27 +13,65 @@
   'use strict';
   const MODE = window.JarrodApp ? 'app' : (window.__JARROD_ENV ? 'server' : 'artifact');
   const FULL = MODE === 'server';
-  if (FULL && !/[?&]phone\b/.test(location.search) && !window.matchMedia('(max-width: 820px)').matches) return;
+  const isPhoneViewport = window.matchMedia('(max-width: 820px)').matches
+    || (window.matchMedia('(hover: none) and (pointer: coarse)').matches && window.matchMedia('(max-width: 1024px)').matches);
+  if (FULL && !/[?&]phone\b/.test(location.search) && !isPhoneViewport) return;
 
+  // Line icons (24×24, stroke = currentColor), so they follow the theme's text colours.
+  const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const ICON = {
+    chat: svg('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>'),
+    console: svg('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/>'),
+    system: svg('<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>'),
+    settings: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+    builder: svg('<path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/>'),
+    menu: svg('<path d="M4 7h16M4 12h16M4 17h10"/>'),
+    plus: svg('<path d="M12 5v14M5 12h14"/>'),
+    tasks: svg('<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>'),
+    play: svg('<path d="M7 5l12 7-12 7V5z"/>'),
+    stop: svg('<rect x="6" y="6" width="12" height="12" rx="2"/>'),
+    command: svg('<path d="M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6z"/>'),
+    download: svg('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),
+    chevron: svg('<path d="M9 6l6 6-6 6"/>'),
+    mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),
+    speaker: svg('<path d="M4 9h4l5-4v14l-5-4H4V9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>'),
+    speakerOff: svg('<path d="M4 9h4l5-4v14l-5-4H4V9z"/><path d="M17 9.5l5 5M22 9.5l-5 5"/>'),
+  };
+
+  // Chat first: four tabs. On the full server, Tasks opens from System.
   const TABS = FULL
     ? [
-      { id: 'ai', ico: '💬', label: 'Chat' },
-      { id: 'logs', ico: '📟', label: 'Console' },
-      { id: 'scripts', ico: '🚀', label: 'Tasks' },
-      { id: 'system', ico: '🛰️', label: 'System' },
-      { id: 'config', ico: '⚙️', label: 'Settings' },
+      { id: 'ai', ico: ICON.chat, label: 'Chat' },
+      { id: 'logs', ico: ICON.console, label: 'Console' },
+      { id: 'system', ico: ICON.system, label: 'System' },
+      { id: 'config', ico: ICON.settings, label: 'Settings' },
     ]
     : [
-      { id: 'ai', ico: '💬', label: 'Chat' },
-      { id: 'logs', ico: '📟', label: 'Console' },
-      { id: 'uibuilder', ico: '🎨', label: 'Builder' },
-      { id: 'config', ico: '⚙️', label: 'Settings' },
+      { id: 'ai', ico: ICON.chat, label: 'Chat' },
+      { id: 'logs', ico: ICON.console, label: 'Console' },
+      { id: 'uibuilder', ico: ICON.builder, label: 'Builder' },
+      { id: 'config', ico: ICON.settings, label: 'Settings' },
     ];
+  // A panel reached from inside another tab lights that tab in the bar.
+  const NAV_PARENT = { scripts: 'system', downloads: 'system' };
 
   function init() {
     document.body.classList.add('phone', FULL ? 'phone-full' : 'phone-lite');
+    if (MODE === 'app') document.body.classList.add('phone-app');
     const loader = document.getElementById('quantum-loader');
     if (loader) loader.classList.add('hidden');
+    // Keep the phone viewport cleanly pinned above the virtual keyboard on Android Chrome & iOS Safari.
+    if (window.visualViewport) {
+      const syncViewport = () => {
+        const h = Math.round(window.visualViewport.height);
+        if (h > 200) document.documentElement.style.setProperty('--ph-vh', `${h}px`);
+        const chatEl = document.getElementById('ai-chat-body');
+        if (chatEl && document.body.classList.contains('typing')) chatEl.scrollTop = chatEl.scrollHeight;
+      };
+      window.visualViewport.addEventListener('resize', syncViewport);
+      window.visualViewport.addEventListener('scroll', syncViewport);
+      syncViewport();
+    }
     const app = document.querySelector('.app');
     const main = document.querySelector('.main');
     if (!app || !main) return;
@@ -46,13 +84,38 @@
       systemPanel.className = 'tab-panel phone-system';
       systemPanel.style.display = 'none';
       const head = document.createElement('div'); head.className = 'tab-header';
-      const ttl = document.createElement('span'); ttl.className = 'tab-title'; ttl.textContent = 'SYSTEM';
+      const ttl = document.createElement('span'); ttl.className = 'tab-title'; ttl.textContent = 'System';
       head.appendChild(ttl);
-      const actions = document.createElement('div'); actions.className = 'phone-actions';
-      for (const id of ['btn-watch-toggle', 'btn-launch-app', 'btn-stop-app', 'btn-cmd-palette']) {
-        const b = document.getElementById(id); if (b) actions.appendChild(b);
+      // Actions as a quiet list. Each row presses the app's own (hidden) button, so
+      // renderer.js keeps the logic.
+      const actions = document.createElement('div'); actions.className = 'panel ph-rows';
+      const ROWS = [
+        { ico: ICON.tasks, label: 'Tasks', go: () => showTab('scripts') },
+        { ico: ICON.download, label: 'Downloads', labelId: 'ph-row-downloads-label', go: () => showTab('downloads'), needs: 'tab-content-downloads' },
+        { ico: ICON.play, label: 'Launch project app', id: 'btn-launch-app' },
+        { ico: ICON.stop, label: 'Stop project app', id: 'btn-stop-app' },
+        { ico: ICON.command, label: 'Command palette', id: 'btn-cmd-palette' },
+      ];
+      for (const r of ROWS) {
+        if (r.id && !document.getElementById(r.id)) continue;
+        if (r.needs && !document.getElementById(r.needs)) continue;
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'ph-row';
+        b.innerHTML = r.ico;
+        const t = document.createElement('span'); t.textContent = r.label;
+        if (r.labelId) t.id = r.labelId;
+        b.appendChild(t);
+        if (r.go) { const c = document.createElement('span'); c.className = 'ph-chev'; c.innerHTML = ICON.chevron; b.appendChild(c); }
+        b.addEventListener('click', () => { if (r.go) r.go(); else document.getElementById(r.id).click(); });
+        actions.appendChild(b);
       }
-      systemPanel.append(head, actions);
+      const conn = document.createElement('section');
+      conn.className = 'panel phone-connections';
+      conn.setAttribute('aria-labelledby', 'conn-title');
+      const ch = document.createElement('h3'); ch.className = 'panel-title'; ch.id = 'conn-title'; ch.textContent = 'Connections';
+      const list = document.createElement('div'); list.className = 'phone-conn-list'; list.textContent = 'Checking…';
+      conn.append(ch, list);
+      systemPanel.append(head, conn, actions);
+      systemPanel._connList = list;
       for (const id of ['boot-status-panel', 'build-sidebar-panel', 'metrics-sidebar-panel', 'pulse-sidebar-panel', 'diagnostics-sidebar-panel']) {
         const p = document.getElementById(id); if (p) systemPanel.appendChild(p);
       }
@@ -65,6 +128,7 @@
         for (const b of document.querySelectorAll('.tabs .tab')) b.classList.remove('active');
         for (const v of document.querySelectorAll('.tab-panel')) { v.classList.remove('active'); v.style.display = 'none'; }
         systemPanel.classList.add('active'); systemPanel.style.display = 'flex';
+        refreshConnections(systemPanel._connList);
       } else {
         systemPanel.classList.remove('active'); systemPanel.style.display = 'none';
       }
@@ -83,9 +147,9 @@
       const b = document.createElement('button');
       b.type = 'button';
       b.dataset.tab = t.id;
-      const ico = document.createElement('span'); ico.className = 'ico'; ico.textContent = t.ico; ico.setAttribute('aria-hidden', 'true');
+      b.innerHTML = t.ico;
       const lab = document.createElement('span'); lab.textContent = t.label;
-      b.append(ico, lab);
+      b.appendChild(lab);
       b.addEventListener('click', () => { showTab(t.id); closeDrawer(); });
       nav.appendChild(b);
     }
@@ -99,7 +163,8 @@
     function syncNav() {
       const sys = systemPanel && systemPanel.classList.contains('active');
       const active = document.querySelector('.tabs .tab.active');
-      const id = sys ? 'system' : (active ? active.dataset.tab : '');
+      const real = active ? active.dataset.tab : '';
+      const id = sys ? 'system' : (NAV_PARENT[real] || real);
       for (const b of nav.querySelectorAll('button')) {
         if (b.dataset.tab === id) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
       }
@@ -122,7 +187,7 @@
     const headerTitle = document.querySelector('.header-title');
     const headerRight = document.querySelector('.header-right');
     const menu = document.createElement('button');
-    menu.type = 'button'; menu.className = 'phone-icon-btn round'; menu.textContent = '☰';
+    menu.type = 'button'; menu.className = 'phone-icon-btn round'; menu.innerHTML = ICON.menu;
     menu.setAttribute('aria-label', 'Saved chats');
     menu.addEventListener('click', () => { showTab('ai'); openDrawer(); });
     if (headerLeft) headerLeft.prepend(menu);
@@ -133,7 +198,7 @@
       headerTitle.appendChild(title);
     }
     const fresh = document.createElement('button');
-    fresh.type = 'button'; fresh.className = 'phone-icon-btn round'; fresh.textContent = '＋';
+    fresh.type = 'button'; fresh.className = 'phone-icon-btn round'; fresh.innerHTML = ICON.plus;
     fresh.setAttribute('aria-label', 'New chat');
     fresh.addEventListener('click', () => { showTab('ai'); const b = document.getElementById('btn-new-chat'); if (b) b.click(); });
     if (headerRight) headerRight.prepend(fresh);
@@ -160,6 +225,8 @@
     const welcome = document.createElement('div');
     welcome.className = 'phone-welcome';
     welcome.setAttribute('aria-label', 'Suggestions');
+    const hello = document.createElement('h2'); hello.textContent = 'What can I help with?';
+    welcome.appendChild(hello);
     for (const p of PROMPTS) {
       const b = document.createElement('button');
       b.type = 'button'; b.textContent = p;
@@ -171,10 +238,17 @@
       });
       welcome.appendChild(b);
     }
-    if (inputArea) inputArea.before(welcome);
+    if (inputArea) {
+      // Move image preview strip outside the single-row pill composer so thumbnails never squish the input.
+      const preview = document.getElementById('ai-image-preview');
+      if (preview && preview.parentElement === inputArea) inputArea.before(preview);
+      inputArea.before(welcome);
+    }
     const syncWelcome = () => { welcome.hidden = !!(body && body.querySelector('.user-bubble')); };
     if (body) new MutationObserver(syncWelcome).observe(body, { childList: true });
     syncWelcome();
+
+    setupVoice();
 
     // Start-up notices are noise on a phone; errors and the AI's own notices still show.
     const QUIET = /Nexus is online|Quantum Nexus v[\d.]+ Online/;
@@ -191,7 +265,23 @@
       input.addEventListener('blur', () => setTimeout(() => document.body.classList.remove('typing'), 120));
     }
 
+    // Panel titles in plain words.
+    const TITLES = { logs: 'Console', scripts: 'Tasks', downloads: 'Downloads', config: 'Settings', uibuilder: 'Builder' };
+    for (const [id, text] of Object.entries(TITLES)) {
+      const t = document.querySelector(`#tab-content-${id} .tab-title`); if (t) t.textContent = text;
+    }
+    const cw = document.getElementById('btn-change-workspace'); if (cw) cw.textContent = 'Change folder';
+    const ow = document.getElementById('btn-open-workspace'); if (ow) ow.textContent = 'Open folder';
+    // System Pulse labels in plain words.
+    const PULSE = { CPU: 'CPU', PID: 'Process', PATH: 'Workspace', MEM: 'Memory', TASKS: 'Tasks', 'AI ENGINE': 'AI engine', 'SELF-MOD': 'Self-editing', PORTAL: 'Saved state' };
+    for (const l of document.querySelectorAll('#pulse-sidebar-panel .pulse-label')) { const t = PULSE[l.textContent.trim()]; if (t) l.textContent = t; }
+    const nc = document.getElementById('btn-new-chat'); if (nc) nc.textContent = 'New chat';
+    const sc = document.getElementById('btn-save-chat'); if (sc) sc.textContent = 'Save this chat';
+    const clear = document.getElementById('btn-clear-logs'); if (clear) clear.textContent = 'Clear';
+    const send = document.getElementById('btn-ai-send'); if (send) send.setAttribute('aria-label', 'Send');
+
     buildAiSettings(showTab);
+    groupSettings();
 
     // Start on the chat (or, in the app, on Settings until a DeepSeek key is saved).
     setTimeout(() => {
@@ -201,8 +291,458 @@
       if (needsKey) setTimeout(() => showTab('config'), 1200);
     }, 0);
 
-    if (MODE === 'app' && 'serviceWorker' in navigator && location.protocol === 'https:') {
-      navigator.serviceWorker.register('sw.js').catch(() => { /* runs fine without offline support */ });
+    if (MODE === 'app') {
+      setupAppUpdater(app, main);
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+        navigator.serviceWorker.register('sw.js').then((reg) => {
+          if (reg.waiting) window.dispatchEvent(new CustomEvent('jarrod-app-update-available', { detail: { message: 'A new version of Jarrod is ready. Tap Update to reload.' } }));
+          reg.addEventListener('updatefound', () => {
+            const worker = reg.installing;
+            if (!worker) return;
+            worker.addEventListener('statechange', () => {
+              if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+                window.dispatchEvent(new CustomEvent('jarrod-app-update-available', { detail: { message: 'A new version of Jarrod is ready. Tap Update to reload.' } }));
+              }
+            });
+          });
+        }).catch(() => { /* runs fine without offline support */ });
+      }
+    }
+  }
+
+  function setupAppUpdater(app, main) {
+    const banner = document.createElement('div');
+    banner.id = 'phone-update-banner';
+    banner.className = 'phone-update-banner';
+    banner.hidden = true;
+    const msg = document.createElement('span');
+    msg.textContent = 'A newer version of Jarrod is available.';
+    const actions = document.createElement('div');
+    actions.className = 'phone-update-banner-actions';
+    const goBtn = document.createElement('button');
+    goBtn.type = 'button';
+    goBtn.className = 'phone-primary';
+    goBtn.textContent = 'Update';
+    const dismissBtn = document.createElement('button');
+    dismissBtn.type = 'button';
+    dismissBtn.className = 'phone-icon-btn';
+    dismissBtn.textContent = '✕';
+    dismissBtn.setAttribute('aria-label', 'Dismiss update notice');
+    actions.append(goBtn, dismissBtn);
+    banner.append(msg, actions);
+    if (main && main.parentElement === app) main.before(banner);
+    else app.prepend(banner);
+
+    const showBanner = (text) => {
+      if (text) msg.textContent = text;
+      banner.hidden = false;
+    };
+    dismissBtn.addEventListener('click', () => { banner.hidden = true; });
+    goBtn.addEventListener('click', async () => {
+      if (!window.ElectronAgent || typeof window.ElectronAgent.applyUpdate !== 'function') return;
+      goBtn.disabled = true;
+      goBtn.textContent = 'Updating…';
+      try {
+        const r = await window.ElectronAgent.applyUpdate({ force: true });
+        if (r && r.ok) {
+          msg.textContent = r.message || 'Reloading…';
+          setTimeout(() => location.reload(), 500);
+          return;
+        }
+        msg.textContent = (r && r.message) || 'Update failed.';
+      } catch (e) {
+        msg.textContent = `Update failed: ${e.message}`;
+      }
+      goBtn.disabled = false;
+      goBtn.textContent = 'Update';
+    });
+
+    window.addEventListener('jarrod-app-update-available', (ev) => {
+      showBanner((ev && ev.detail && ev.detail.message) || 'A new version of Jarrod is ready.');
+    });
+
+    // Quiet startup check so installed PWAs notice new GitHub Pages builds automatically.
+    setTimeout(async () => {
+      if (!window.ElectronAgent || typeof window.ElectronAgent.checkForUpdate !== 'function') return;
+      try {
+        const r = await window.ElectronAgent.checkForUpdate();
+        if (r && r.status === 'available') {
+          showBanner(`Update available: v${r.latest || 'new'} — tap Update to download.`);
+          const statusEl = document.getElementById('update-status');
+          const applyBtn = document.getElementById('btn-apply-update');
+          if (statusEl && r.message) statusEl.textContent = r.message;
+          if (applyBtn) applyBtn.hidden = false;
+        }
+      } catch (e) { /* offline: stay quiet */ }
+    }, 2500);
+  }
+
+  // ── Voice: talk to Jarrod, hear it answer ──────────────────────────────────
+  // The mic button uses the browser's speech recognition (Chrome on Android, over https):
+  // what you say goes into the box and is sent when you stop. A reply to something you said
+  // is read aloud; with "Read replies aloud" on (Settings → AI), every reply is.
+  const VOICE_KEY = 'jarrod-read-aloud';
+  const readAloudAlways = () => { try { return localStorage.getItem(VOICE_KEY) === '1'; } catch (e) { return false; } };
+  function setupVoice() {
+    const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const box = document.getElementById('ai-chat-input');
+    const send = document.getElementById('btn-ai-send');
+    const area = document.querySelector('.chat-input-area');
+    if (!box || !send || !area) return;
+    const synth = window.speechSynthesis;
+    let spokenTurn = false;
+    let spokenTurnListening = false;
+
+    // Say one reply aloud, without code blocks. Tapping its speaker again stops it.
+    let speakingBtn = null;
+    const idle = (btn) => { if (btn) { btn.classList.remove('speaking'); btn.setAttribute('aria-label', 'Read this reply aloud'); } };
+    const speakReply = (bubble) => {
+      if (!synth || !bubble) return;
+      const textEl = bubble.querySelector('.bot-text');
+      if (!textEl) return;
+      const copy = textEl.cloneNode(true);
+      copy.querySelectorAll('pre, code, .thinking-indicator').forEach((n) => n.remove());
+      const text = copy.textContent.replace(/\s+/g, ' ').trim().slice(0, 1500);
+      if (!text) return;
+      synth.cancel(); idle(speakingBtn);
+      const btn = bubble.querySelector(':scope > .phone-say');
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = navigator.language || 'en-AU';
+      const done = () => { if (speakingBtn === btn) { idle(btn); speakingBtn = null; } };
+      u.onend = done; u.onerror = done;
+      if (btn) { btn.classList.add('speaking'); btn.setAttribute('aria-label', 'Stop reading'); speakingBtn = btn; }
+      synth.speak(u);
+    };
+    const stopSpeaking = () => { if (synth) synth.cancel(); idle(speakingBtn); speakingBtn = null; };
+    // The finished reply: the last of Jarrod's messages once the chat is idle again.
+    const sayLastReply = () => {
+      const bots = document.querySelectorAll('#ai-chat-body .bot-bubble');
+      speakReply(bots[bots.length - 1]);
+    };
+
+    // A speaker under each finished reply (not on the one still being written).
+    const chatBody = document.getElementById('ai-chat-body');
+    const addSpeakers = () => {
+      if (!synth || !chatBody || send.classList.contains('btn-stop')) return;
+      for (const b of chatBody.querySelectorAll('.bot-bubble')) {
+        if (b.querySelector(':scope > .phone-say') || !b.querySelector('.bot-text')) continue;
+        const sb = document.createElement('button');
+        sb.type = 'button'; sb.className = 'phone-say'; sb.innerHTML = ICON.speaker;
+        sb.setAttribute('aria-label', 'Read this reply aloud');
+        sb.addEventListener('click', () => (speakingBtn === sb ? stopSpeaking() : speakReply(b)));
+        b.appendChild(sb);
+      }
+    };
+    let addTimer = 0;
+    if (chatBody) new MutationObserver(() => { clearTimeout(addTimer); addTimer = setTimeout(addSpeakers, 300); }).observe(chatBody, { childList: true });
+    addSpeakers();
+
+    // Talk-back in the top bar: on, Jarrod says every reply; off, only replies to what you say.
+    const headerRight = document.querySelector('.header-right');
+    if (synth && headerRight) {
+      const tb = document.createElement('button');
+      tb.type = 'button'; tb.className = 'phone-icon-btn round phone-talkback';
+      const paint = () => {
+        const on = readAloudAlways();
+        tb.innerHTML = on ? ICON.speaker : ICON.speakerOff;
+        tb.classList.toggle('on', on);
+        tb.setAttribute('aria-pressed', on ? 'true' : 'false');
+        tb.setAttribute('aria-label', on ? 'Talk-back on: Jarrod reads every reply' : 'Talk-back off');
+      };
+      tb.addEventListener('click', () => {
+        const on = !readAloudAlways();
+        try { localStorage.setItem(VOICE_KEY, on ? '1' : '0'); } catch (e) {}
+        paint();
+        if (!on) stopSpeaking();
+        window.uiManager?.showToast(on ? 'Talk-back on: Jarrod will read every reply.' : 'Talk-back off.', 'info', 2500);
+        window.dispatchEvent(new Event('jarrod-talkback'));
+      });
+      window.addEventListener('jarrod-talkback', paint);
+      paint();
+      headerRight.prepend(tb);
+    }
+    let idleTimer = 0;
+    let userStopped = false;
+    send.addEventListener('click', () => { if (send.classList.contains('btn-stop')) userStopped = true; });
+    new MutationObserver(() => {
+      const busy = send.classList.contains('btn-stop');
+      clearTimeout(idleTimer);
+      if (busy) { userStopped = false; return; }
+      // A results follow-up starts right after a reply ends: wait to be sure the chat is idle.
+      idleTimer = setTimeout(() => {
+        if (send.classList.contains('btn-stop')) return;
+        addSpeakers();
+        if (!userStopped && (spokenTurn || readAloudAlways())) sayLastReply();
+        spokenTurn = false;
+        userStopped = false;
+      }, 1200);
+    }).observe(send, { attributes: true, attributeFilter: ['class'] });
+    // Typing or sending yourself stops the voice.
+    box.addEventListener('input', () => { if (!spokenTurnListening) stopSpeaking(); });
+
+    if (!Rec) return; // no speech recognition in this browser: read-aloud still works
+    const mic = document.createElement('button');
+    mic.type = 'button'; mic.className = 'phone-mic';
+    mic.setAttribute('aria-label', 'Talk to Jarrod');
+    mic.innerHTML = ICON.mic;
+    send.before(mic);
+    let rec = null;
+    const stop = () => { if (rec) rec.stop(); };
+    mic.addEventListener('click', () => {
+      if (rec) return stop();
+      stopSpeaking(); spokenTurnListening = true;
+      rec = new Rec();
+      rec.lang = navigator.language || 'en-AU';
+      rec.interimResults = true;
+      rec.continuous = false;
+      let heard = '';
+      mic.classList.add('listening'); mic.setAttribute('aria-label', 'Stop listening');
+      box.placeholder = 'Listening…';
+      rec.onresult = (e) => {
+        heard = Array.from(e.results).map((r) => r[0].transcript).join('');
+        box.value = heard; box.dispatchEvent(new Event('input', { bubbles: true }));
+      };
+      rec.onerror = (e) => {
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed')
+          window.uiManager?.showToast('Allow the microphone for this site (tap the lock icon in the address bar).', 'warning', 6000);
+      };
+      rec.onend = () => {
+        rec = null; spokenTurnListening = false;
+        mic.classList.remove('listening'); mic.setAttribute('aria-label', 'Talk to Jarrod');
+        box.placeholder = 'Message Jarrod…';
+        if (heard.trim() && !send.classList.contains('btn-stop')) { spokenTurn = true; send.click(); }
+      };
+      try { rec.start(); } catch (e) {
+        rec = null;
+        spokenTurnListening = false;
+        mic.classList.remove('listening');
+        mic.setAttribute('aria-label', 'Talk to Jarrod');
+        box.placeholder = 'Message Jarrod…';
+      }
+    });
+  }
+
+  // Settings on the full server: AI first, then Workspace, Custom instructions and
+  // Updates folded away. renderer.js re-renders #zone-config-panel on every load, so this
+  // regroups each new render. Field ids stay the same, so renderer.js still saves them.
+  function groupSettings() {
+    const panel = document.getElementById('tab-content-config');
+    const zone = document.getElementById('zone-config-panel');
+    if (!panel || !zone) return;
+    const LABELS = {
+      'cfg-ai-provider': 'AI engine', 'cfg-ai-model': 'Model', 'cfg-ai-apikey': 'API key',
+      'cfg-proj-name': 'Project name', 'cfg-watch-patterns': 'Files to watch (comma separated)',
+      'cfg-cmd-start': 'Start command', 'cfg-cmd-sync': 'Sync command', 'cfg-cmd-build': 'Build command',
+      'new-directive-text': 'New instruction',
+    };
+    const field = (id) => {
+      const el = zone.querySelector('#' + id);
+      if (!el) return null;
+      let wrap = el.parentElement;
+      while (wrap && wrap !== zone && !wrap.querySelector(':scope > label')) wrap = wrap.parentElement;
+      if (!wrap || wrap === zone) return null;
+      const lab = wrap.querySelector(':scope > label');
+      if (LABELS[id]) lab.textContent = LABELS[id];
+      lab.htmlFor = id;
+      return wrap;
+    };
+    const section = (title, open, hint) => {
+      const el = document.createElement(open ? 'section' : 'details');
+      el.className = 'ph-group';
+      const h = document.createElement(open ? 'h2' : 'summary');
+      if (open) h.className = 'ph-group-title';
+      h.textContent = title;
+      el.appendChild(h);
+      if (hint) { const p = document.createElement('p'); p.className = 'ph-hint'; p.textContent = hint; el.appendChild(p); }
+      return el;
+    };
+    // The Workspace buttons and the Updates card are not part of the re-rendered zone: keep
+    // them, and put them back into each new grouping.
+    const actionsBar = panel.querySelector('.tab-actions');
+    const updates = document.getElementById('update-section');
+    const directives = () => {
+      const q = (id) => zone.querySelector('#' + id);
+      const list = q('directives-list-container');
+      const card = list && list.closest('.panel-card');
+      const di = section('Custom instructions', false, 'Jarrod follows these in every chat.');
+      if (card) {
+        const h = card.querySelector(':scope > h3'); if (h) h.classList.add('ph-hidden');
+        const p = card.querySelector(':scope > p'); if (p) p.classList.add('ph-hidden');
+        field('new-directive-text');
+        const add = q('btn-add-directive'); if (add) add.textContent = 'Add instruction';
+        for (const b of card.querySelectorAll('.delete-directive-btn')) b.textContent = 'Delete';
+        while (card.firstChild) di.appendChild(card.firstChild);
+        card.classList.add('ph-hidden');
+      }
+      return card ? di : null;
+    };
+    const regroup = () => {
+      // The grouping lives inside the zone, so the next render replaces it whole and no
+      // field id is ever on the page twice (renderer.js binds by id right after rendering).
+      const q = (id) => zone.querySelector('#' + id);
+      if (!q('cfg-ai-provider') || zone.querySelector(':scope > .ph-settings')) return;
+      // The installed app keeps its own DeepSeek card, plus App Updates and Custom instructions.
+      if (!FULL) {
+        const box = document.createElement('div');
+        box.className = 'ph-settings';
+        if (MODE === 'app' && updates) {
+          const ver = window.JarrodApp && typeof window.JarrodApp.getAppVersion === 'function'
+            ? window.JarrodApp.getAppVersion() : null;
+          const hint = ver ? `Installed build: v${ver.version} (${ver.cache}).` : 'Check for and download the latest app version.';
+          const up = section('App Updates', true, hint);
+          const statusEl = updates.querySelector('#update-status');
+          if (statusEl && /Check whether a newer version/.test(statusEl.textContent)) {
+            statusEl.textContent = 'Tap Check for updates to download the latest Jarrod Phone App from GitHub Pages.';
+          }
+          const actionsEl = updates.querySelector('.update-actions');
+          if (actionsEl && !updates.querySelector('#btn-redownload-app')) {
+            const redl = document.createElement('button');
+            redl.type = 'button';
+            redl.id = 'btn-redownload-app';
+            redl.className = 'btn btn-ghost';
+            redl.textContent = 'RE-DOWNLOAD LATEST';
+            redl.addEventListener('click', async () => {
+              if (!window.ElectronAgent || typeof window.ElectronAgent.applyUpdate !== 'function') return;
+              redl.disabled = true;
+              if (statusEl) statusEl.textContent = 'Downloading latest app build…';
+              try {
+                const r = await window.ElectronAgent.applyUpdate({ force: true });
+                if (statusEl) statusEl.textContent = (r && r.message) || 'Updated.';
+                if (r && r.ok) { setTimeout(() => location.reload(), 600); return; }
+              } catch (e) {
+                if (statusEl) statusEl.textContent = `Download failed: ${e.message}`;
+              }
+              redl.disabled = false;
+            });
+            actionsEl.appendChild(redl);
+          }
+          up.appendChild(updates);
+          box.appendChild(up);
+        }
+        const di = directives();
+        if (di) box.appendChild(di);
+        if (box.childElementCount) zone.prepend(box);
+        return;
+      }
+      const box = document.createElement('div'); box.className = 'ph-settings';
+
+      const ai = section('AI', true);
+      for (const id of ['cfg-ai-provider', 'cfg-ai-model', 'cfg-ai-apikey']) { const f = field(id); if (f) ai.appendChild(f); }
+      for (const id of ['cfg-auto-allow-prompts', 'cfg-god-mode']) {
+        const cb = q(id);
+        if (cb && cb.closest('label')) {
+          const lbl = cb.closest('label');
+          lbl.classList.add('ph-switch');
+          ai.appendChild(lbl);
+        }
+      }
+      // Hide duplicate desktop Talk-Back checkbox (phone UI provides its own Talk-Back toggle below)
+      const deskTb = q('cfg-talkback');
+      if (deskTb && deskTb.closest('label')) deskTb.closest('label').classList.add('ph-hidden');
+      const save = q('btn-save-cfg');
+      if (save) { save.textContent = 'Save settings'; ai.appendChild(save); }
+      const auto = q('btn-auto-detect-sync');
+      if (auto) { auto.textContent = 'Auto: best engine, model and agent'; ai.appendChild(auto); }
+      if (window.speechSynthesis) {
+        const row = document.createElement('label'); row.className = 'ph-switch';
+        const cb = document.createElement('input'); cb.type = 'checkbox'; cb.dataset.talkbackSwitch = '1'; cb.checked = readAloudAlways();
+        cb.addEventListener('change', () => { try { localStorage.setItem(VOICE_KEY, cb.checked ? '1' : '0'); } catch (e) {} window.dispatchEvent(new Event('jarrod-talkback')); });
+        const t = document.createElement('span'); t.textContent = 'Talk-back: read every reply aloud (replies to what you say are always read)';
+        row.append(cb, t); ai.appendChild(row);
+      }
+
+      const ws = section('Workspace', false);
+      const pathLabel = [...zone.querySelectorAll('label')].find((l) => /WORKSPACE PATH/i.test(l.textContent));
+      if (pathLabel) { pathLabel.textContent = 'Folder'; const v = pathLabel.nextElementSibling; if (v) v.classList.add('ph-path'); ws.appendChild(pathLabel.parentElement); }
+      if (actionsBar) ws.appendChild(actionsBar);
+      for (const id of ['cfg-proj-name', 'cfg-watch-patterns', 'cfg-cmd-start', 'cfg-cmd-sync', 'cfg-cmd-build']) { const f = field(id); if (f) ws.appendChild(f); }
+      const wsNote = document.createElement('p'); wsNote.className = 'ph-hint';
+      wsNote.textContent = 'Save settings (under AI) also saves these.';
+      ws.appendChild(wsNote);
+
+      const di = directives() || section('Custom instructions', false);
+
+      const themeSection = () => {
+        const sec = section('Appearance', false);
+        const grid = document.createElement('div');
+        grid.className = 'ph-theme-grid';
+        const THEMES = [
+          ['neon', 'Neon'], ['light', 'Light'], ['aurora', 'Aurora'],
+          ['matrix', 'Matrix'], ['retro', 'Retro 90s'], ['magma', 'Magma'],
+          ['deepsea', 'Deepsea'], ['cosmos', 'Cosmos'], ['mono', 'Mono'],
+        ];
+        const paintThemes = () => {
+          const cur = window.uiManager?.state?.theme || 'neon';
+          for (const b of grid.querySelectorAll('button')) b.classList.toggle('active', b.dataset.phTheme === cur);
+        };
+        for (const [id, label] of THEMES) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'ph-theme-btn';
+          btn.dataset.phTheme = id;
+          btn.textContent = label;
+          btn.addEventListener('click', () => {
+            window.uiManager?.clearThemeBlockingStyles?.();
+            window.uiManager?.setTheme?.(id);
+            paintThemes();
+          });
+          grid.appendChild(btn);
+        }
+        paintThemes();
+        sec.appendChild(grid);
+        return sec;
+      };
+
+      const up = section('Updates', false);
+      if (updates) up.appendChild(updates);
+
+      box.append(ai, themeSection(), ws, di, up);
+      // Hide the emptied desktop panel; anything the UI Builder placed in the zone stays.
+      for (const el of zone.children) if (el.classList.contains('panel') && !el.querySelector('input, select, textarea, button')) el.classList.add('ph-hidden');
+      zone.prepend(box);
+    };
+    new MutationObserver(regroup).observe(zone, { childList: true });
+    window.addEventListener('jarrod-talkback', () => {
+      const cb = zone.querySelector('input[data-talkback-switch="1"]');
+      if (cb) cb.checked = readAloudAlways();
+    });
+    regroup();
+  }
+
+  // Connections overview: AI engines (with fallback), GitHub, phone features, MCP.
+  async function refreshConnections(list) {
+    const api = window.ElectronAgent;
+    if (!list || !api || typeof api.getConnections !== 'function') return;
+    let c;
+    try { c = await api.getConnections(); } catch (e) { list.textContent = 'Could not check connections.'; return; }
+    list.replaceChildren();
+    const row = (label, ok, detail, extra) => {
+      const r = document.createElement('div'); r.className = 'phone-conn-row';
+      const dot = document.createElement('span'); dot.className = `phone-conn-dot ${ok ? 'ok' : 'off'}`; dot.setAttribute('aria-hidden', 'true');
+      const txt = document.createElement('div'); txt.className = 'phone-conn-text';
+      const l = document.createElement('strong'); l.textContent = label;
+      const d = document.createElement('span'); d.textContent = `${ok ? '' : 'Not connected · '}${detail || ''}`;
+      txt.append(l, d);
+      r.append(dot, txt);
+      if (extra) r.appendChild(extra);
+      list.appendChild(r);
+    };
+    const head = (t) => { const h = document.createElement('div'); h.className = 'phone-conn-head'; h.textContent = t; list.appendChild(h); };
+    head(`AI engines${c.fallback ? ' · automatic fallback on' : ''}`);
+    for (const e of c.engines || []) row(e.label, e.ok, e.detail);
+    head('Services');
+    if (c.github) row('GitHub', c.github.ok, c.github.detail);
+    if (c.phone) row('Phone features', c.phone.ok, c.phone.detail);
+    if (c.mcp) {
+      const copy = document.createElement('button');
+      copy.type = 'button'; copy.className = 'phone-icon-btn'; copy.textContent = 'Copy';
+      copy.title = c.mcp.command;
+      copy.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(c.mcp.command); copy.textContent = 'Copied'; }
+        catch (e) { copy.textContent = 'Copy failed'; }
+        setTimeout(() => { copy.textContent = 'Copy'; }, 1500);
+      });
+      row('Claude Code (MCP)', c.mcp.ok, `${c.mcp.detail}. Copy the setup command:`, copy);
     }
   }
 
@@ -236,9 +776,9 @@
     const modelLabel = document.createElement('label'); modelLabel.htmlFor = 'ds-model'; modelLabel.textContent = 'Model';
     const model = document.createElement('input');
     model.id = 'ds-model'; model.setAttribute('list', 'ds-models'); model.autocomplete = 'off'; model.spellcheck = false;
-    model.value = cur.model || 'deepseek-flash';
+    model.value = cur.model || 'deepseek-v4-pro';
     const list = document.createElement('datalist'); list.id = 'ds-models';
-    for (const m of ['deepseek-flash', 'deepseek-v4-pro']) { const o = document.createElement('option'); o.value = m; list.appendChild(o); }
+    for (const m of ['deepseek-v4-pro', 'deepseek-flash']) { const o = document.createElement('option'); o.value = m; list.appendChild(o); }
 
     const actions = document.createElement('div'); actions.className = 'phone-ai-row';
     const save = document.createElement('button'); save.type = 'button'; save.className = 'phone-primary'; save.textContent = 'Save and test';
