@@ -17,7 +17,7 @@
   const FULL = MODE === 'server';
   const MAIN_URL_KEY = 'jarrod-main-server-url';
   const MAIN_AUTO_KEY = 'jarrod-main-server-auto';
-  const isSafeServerUrl = (u) => /^https:\/\/[^\s]+$/i.test(u) || /^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?(?:\/[^\s]*)?$/i.test(u);
+  const isSafeServerUrl = (u) => /^https:\/\/[^\s]+$/i.test(u) || /^http:\/\/(?:127\.0\.0\.1|localhost|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+|100\.\d+\.\d+\.\d+)(?::\d+)?(?:\/[^\s]*)?$/i.test(u);
   if (MODE === 'app' && !/[?&]stay\b/.test(location.search)) {
     try {
       const savedUrl = (localStorage.getItem(MAIN_URL_KEY) || '').trim();
@@ -820,25 +820,25 @@
 
     card.append(h, intro, keyLabel, keyRow, modelLabel, model, list, actions, status);
 
-    // Main Jarrod Agent server card: directs companion PWA users to the full mobile-first main app.
+    // Main Jarrod Mobile Agent server card: directs companion PWA users to the main Jarrod-mobile-agent app.
     const mainCard = document.createElement('section');
     mainCard.className = 'phone-ai-card';
     mainCard.setAttribute('aria-labelledby', 'main-app-card-title');
-    const mh = document.createElement('h3'); mh.id = 'main-app-card-title'; mh.textContent = 'Main Jarrod Agent App';
+    const mh = document.createElement('h3'); mh.id = 'main-app-card-title'; mh.textContent = 'Main Jarrod Mobile Agent';
     const mIntro = document.createElement('p');
     mIntro.className = 'phone-ai-note';
-    mIntro.append('The main Jarrod Agent mobile app runs on your server or Termux with full AI fallback, files, Git, ADB, and tools (');
+    mIntro.append('The main Jarrod Mobile Agent app lives at ');
     const repoLink = document.createElement('a');
-    repoLink.href = 'https://github.com/jarrodcox1992/jarrodagent';
+    repoLink.href = 'https://github.com/jarrodcox1992/Jarrod-mobile-agent';
     repoLink.target = '_blank';
     repoLink.rel = 'noopener';
-    repoLink.textContent = 'jarrodcox1992/jarrodagent';
-    mIntro.append(repoLink, '). Paste your private server link below to jump straight there.');
+    repoLink.textContent = 'jarrodcox1992/Jarrod-mobile-agent';
+    mIntro.append(repoLink, '. Paste your Jarrod Mobile Agent server URL below to jump straight there.');
 
     const urlLabel = document.createElement('label'); urlLabel.htmlFor = 'main-server-url'; urlLabel.textContent = 'Main server URL';
     const urlInput = document.createElement('input');
     urlInput.id = 'main-server-url'; urlInput.type = 'url'; urlInput.autocomplete = 'off'; urlInput.spellcheck = false;
-    urlInput.placeholder = 'https://jarrod.your-tailnet.ts.net/#token=…';
+    urlInput.placeholder = 'http://localhost:8080 or https://jarrod.your-tailnet.ts.net';
     try { urlInput.value = localStorage.getItem(MAIN_URL_KEY) || ''; } catch (e) {}
 
     const autoRow = document.createElement('label'); autoRow.className = 'ph-switch';

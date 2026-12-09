@@ -1,10 +1,8 @@
 {
-  "version": "12.1.0",
-  "cache": "jarrod-app-v13",
+  "version": "12.2.0",
+  "cache": "jarrod-app-v14",
   "updatedAt": "2026-12-09",
   "changes": [
-    "Mobile-first UI is now the default across Jarrod Agent everywhere (?desktop for legacy HUD)",
-    "Companion Phone PWA adds Main Jarrod Agent Server link & optional auto-redirect",
-    "All Jarrod repositories consolidated under jarrodcox1992/jarrodagent as the main app"
+    "Directed companion PWA and all Jarrod repositories to Jarrod-mobile-agent (main branch) as the main app"
   ]
 }
