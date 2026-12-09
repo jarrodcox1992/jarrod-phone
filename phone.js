@@ -820,25 +820,25 @@
 
     card.append(h, intro, keyLabel, keyRow, modelLabel, model, list, actions, status);
 
-    // Main Jarrod Mobile Agent server card: directs companion PWA users to the main Jarrod-mobile-agent app.
+    // Main Jarrod Agent server card: directs companion PWA users to the main jarrodagent server.
     const mainCard = document.createElement('section');
     mainCard.className = 'phone-ai-card';
     mainCard.setAttribute('aria-labelledby', 'main-app-card-title');
-    const mh = document.createElement('h3'); mh.id = 'main-app-card-title'; mh.textContent = 'Main Jarrod Mobile Agent';
+    const mh = document.createElement('h3'); mh.id = 'main-app-card-title'; mh.textContent = 'Main Jarrod Agent App';
     const mIntro = document.createElement('p');
     mIntro.className = 'phone-ai-note';
-    mIntro.append('The main Jarrod Mobile Agent app lives at ');
+    mIntro.append('The main Jarrod Agent app (Oracle Cloud + Tailscale, Android Termux, multi-AI fallback, ADB, and tools) lives at ');
     const repoLink = document.createElement('a');
-    repoLink.href = 'https://github.com/jarrodcox1992/Jarrod-mobile-agent';
+    repoLink.href = 'https://github.com/jarrodcox1992/jarrodagent';
     repoLink.target = '_blank';
     repoLink.rel = 'noopener';
-    repoLink.textContent = 'jarrodcox1992/Jarrod-mobile-agent';
-    mIntro.append(repoLink, '. Paste your Jarrod Mobile Agent server URL below to jump straight there.');
+    repoLink.textContent = 'jarrodcox1992/jarrodagent';
+    mIntro.append(repoLink, '. Paste your private Jarrod server link below to jump straight there.');
 
     const urlLabel = document.createElement('label'); urlLabel.htmlFor = 'main-server-url'; urlLabel.textContent = 'Main server URL';
     const urlInput = document.createElement('input');
     urlInput.id = 'main-server-url'; urlInput.type = 'url'; urlInput.autocomplete = 'off'; urlInput.spellcheck = false;
-    urlInput.placeholder = 'http://localhost:8080 or https://jarrod.your-tailnet.ts.net';
+    urlInput.placeholder = 'https://jarrod.your-tailnet.ts.net/#token=…';
     try { urlInput.value = localStorage.getItem(MAIN_URL_KEY) || ''; } catch (e) {}
 
     const autoRow = document.createElement('label'); autoRow.className = 'ph-switch';

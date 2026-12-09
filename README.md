@@ -1,10 +1,10 @@
 # Jarrod Phone App (Companion PWA)
 
-> **Main App:** The main Jarrod Agent app lives in **[jarrodcox1992/Jarrod-mobile-agent](https://github.com/jarrodcox1992/Jarrod-mobile-agent)** (`main` branch — Go mobile agent server, web HUD, multi-provider AI, wireless ADB scanner, and in-app updates).
+> **Main App:** The main Jarrod Agent app (Oracle Cloud + Tailscale server, Android Termux, multi-AI fallback, voice chat, ADB, files, terminal, and Git) lives in **[jarrodcox1992/jarrodagent](https://github.com/jarrodcox1992/jarrodagent)**.
 >
-> Open **Settings → Main Jarrod Mobile Agent** inside this PWA to save your server URL and auto-redirect straight to the main app.
+> Open **Settings → Main Jarrod Agent App** inside this PWA to save your private server link (`jarrod-server link` in Termux) and auto-redirect straight to your live server.
 
-An installable companion web app (PWA) version of Jarrod Agent for your phone. It can redirect straight to your main Jarrod Mobile Agent server, or run on its own with DeepSeek chat using your own API key.
+An installable companion web app (PWA) version of Jarrod Agent for your phone. It can redirect straight to your main Jarrod server, or run on its own with DeepSeek chat using your own API key.
 
 ## Turn it on (GitHub Pages)
 

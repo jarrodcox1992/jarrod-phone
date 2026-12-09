@@ -1,8 +1,9 @@
 {
-  "version": "12.2.0",
-  "cache": "jarrod-app-v14",
+  "version": "12.3.0",
+  "cache": "jarrod-app-v15",
   "updatedAt": "2026-12-09",
   "changes": [
-    "Directed companion PWA and all Jarrod repositories to Jarrod-mobile-agent (main branch) as the main app"
+    "Restored jarrodagent (with the 1:10 PM AI intelligence upgrade) as the single main Jarrod Agent app across all repos",
+    "Auto-deploy runs systemctl daemon-reload cleanly on server updates"
   ]
 }
