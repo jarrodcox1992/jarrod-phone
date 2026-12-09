@@ -73,15 +73,27 @@
     const loader = document.getElementById('quantum-loader');
     if (loader) loader.classList.add('hidden');
     // Keep the phone viewport cleanly pinned above the virtual keyboard on Android Chrome & iOS Safari.
+    // Only listen to resize (never scroll, which fires every frame and can lock scrolling on Android).
     if (window.visualViewport) {
+      let lastH = 0;
+      let rafId = 0;
       const syncViewport = () => {
-        const h = Math.round(window.visualViewport.height);
-        if (h > 200) document.documentElement.style.setProperty('--ph-vh', `${h}px`);
-        const chatEl = document.getElementById('ai-chat-body');
-        if (chatEl && document.body.classList.contains('typing')) chatEl.scrollTop = chatEl.scrollHeight;
+        if (rafId) return;
+        rafId = requestAnimationFrame(() => {
+          rafId = 0;
+          const h = Math.round(window.visualViewport.height);
+          if (h > 200 && h !== lastH) {
+            const shrank = lastH > 0 && h < lastH - 80;
+            lastH = h;
+            document.documentElement.style.setProperty('--ph-vh', `${h}px`);
+            const chatEl = document.getElementById('ai-chat-body');
+            if (shrank && chatEl && document.body.classList.contains('typing')) {
+              chatEl.scrollTop = chatEl.scrollHeight;
+            }
+          }
+        });
       };
       window.visualViewport.addEventListener('resize', syncViewport);
-      window.visualViewport.addEventListener('scroll', syncViewport);
       syncViewport();
     }
     const app = document.querySelector('.app');

@@ -1,10 +1,10 @@
 {
-  "version": "12.4.0",
-  "cache": "jarrod-app-v16",
+  "version": "12.5.0",
+  "cache": "jarrod-app-v17",
   "updatedAt": "2026-12-09",
   "changes": [
-    "Added PWA manifest, home-screen app icons, and favicon to main server (fixes Home Screen install and 404s)",
-    "Added automatic sleep-wake reconnect in web/bridge.js for mobile browsers",
-    "Added ‹ System back buttons on Tasks & Downloads, Saved Chats close button, non-overlapping toasts, and desktop 1280px header fixes"
+    "Fixed Android Chrome UI freeze caused by visualViewport scroll reflow loop in phone.js",
+    "Added 60s header / 45s chunk stall timeouts to Gemini, DeepSeek, and OpenAI streaming in main.js",
+    "Reset mid-stream UI stall watchdog on every chunk and guaranteed aiBusy resets in renderer.js"
   ]
 }

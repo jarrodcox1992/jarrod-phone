@@ -1605,23 +1605,38 @@ async function submitPrompt(opts = {}) {
       if (pct) pct.textContent = `${Math.min(100, Math.round(thinkProgress))}%`;
     };
     thinkTimer = setInterval(() => tickThinkProgress(), 240);
-    // Non-silent watchdog if the AI provider hangs before sending its first chunk.
+    // Non-silent watchdog: fires if no chunk arrives initially (65s) or mid-stream (70s),
+    // preventing the UI from staying permanently stuck in STOP mode if SSE drops mid-reply.
     slowNoticeTimer = setTimeout(() => {
       if (finished || receivedAnyChunk) return;
       const lbl = botText.querySelector('.thinking-label');
       if (lbl) lbl.textContent = 'Still waiting on AI provider…';
     }, 15000);
-    stallWatchdog = setTimeout(() => {
-      if (finished || receivedAnyChunk) return;
-      finished = true;
-      clearTimers();
-      cancel?.();
-      window.ElectronAgent.cancelAi?.();
-      logo?.classList.remove('heartbeat-active');
-      showError('No response from AI provider after 65s (connection may have dropped). Please try again.');
-      renderAiMonitor();
-      setAiBusy(false);
-    }, 65000);
+    const armStallWatchdog = (ms = 65000) => {
+      if (stallWatchdog) clearTimeout(stallWatchdog);
+      stallWatchdog = setTimeout(() => {
+        if (finished) return;
+        finished = true;
+        clearTimers();
+        cancel?.();
+        window.ElectronAgent.cancelAi?.();
+        logo?.classList.remove('heartbeat-active');
+        if (renderFrame) { cancelAnimationFrame(renderFrame); renderFrame = 0; }
+        if (fullRes) {
+          renderReply();
+          const note = document.createElement('div');
+          note.style.cssText = 'margin-top:8px;color:var(--red);font-size:12px;';
+          note.textContent = 'Stream paused for too long (connection may have dropped). Send again to continue.';
+          botText.appendChild(note);
+          chatSource.get(botBubble).error = true;
+        } else {
+          showError('No response from AI provider after 65s (connection may have dropped). Please try again.');
+        }
+        renderAiMonitor();
+        setAiBusy(false);
+      }, ms);
+    };
+    armStallWatchdog(65000);
 
     // Live tool-execution progress pill shown during processAgentPathways()
     let toolStatusEl = null;
@@ -1679,6 +1694,7 @@ async function submitPrompt(opts = {}) {
         return;
       }
       if (chunk.type === 'model') {
+        armStallWatchdog(70000);
         const mon = getEl('mon-ai');
         if (mon) {
           const dot = mon.querySelector('.status-dot');
@@ -1696,16 +1712,19 @@ async function submitPrompt(opts = {}) {
 
   if (chunk.type === 'thinking') {
     receivedAnyChunk = true;
+    armStallWatchdog(70000);
     tickThinkProgress();
     const label = botText.querySelector('.thinking-label');
     if (label && !fullRes) label.textContent = `${agent.name} is reasoning deeply…`;
   } else if (chunk.type === 'text') {
     receivedAnyChunk = true;
+    armStallWatchdog(70000);
     fullRes += chunk.text;
     tickThinkProgress();
     if (!renderFrame) renderFrame = requestAnimationFrame(renderReply);
   } else if (chunk.type === 'fallback' || chunk.type === 'ratelimit') {
     receivedAnyChunk = true;
+    armStallWatchdog(70000);
     // Say why it is slow while the thinking dots are still the only thing shown.
     const label = botText.querySelector('.thinking-label');
     if (label) label.textContent = chunk.type === 'ratelimit'
@@ -1726,53 +1745,60 @@ async function submitPrompt(opts = {}) {
         renderAiMonitor();
         // A render still waiting for a frame must not land on top of the final text or an error.
         if (renderFrame) { cancelAnimationFrame(renderFrame); renderFrame = 0; }
-        if (fullRes && !chunk.error) renderReply();
-        if (chunk.error) {
-          // Not saved: a reloaded chat would hand this error back to the model as its own reply.
-          if (fullRes && /cancel/i.test(chunk.error)) { renderReply(); chatSource.get(botBubble).error = true; }
-          else showError(chunk.error);
-        }
-        else {
-           const roundLimit = godModeEnabled ? 20 : RESULTS_ROUNDS;
-           // [SENTIENT PATHWAY EXECUTION]
-           const observations = await processAgentPathways(fullRes, setToolProgress);
-           setToolProgress(null);
-           const visibleReply = (chatSource.get(botBubble)?.text || '').trim();
-           const missedAction = !observations.length && !hasExecutableTag(fullRes) && looksLikeEmptyPromise(visibleReply) && nudge < 3 && round < roundLimit;
+        try {
+          if (fullRes && !chunk.error) renderReply();
+          if (chunk.error) {
+            // Not saved: a reloaded chat would hand this error back to the model as its own reply.
+            if (fullRes && /cancel/i.test(chunk.error)) { renderReply(); chatSource.get(botBubble).error = true; }
+            else showError(chunk.error);
+          }
+          else {
+             const roundLimit = godModeEnabled ? 20 : RESULTS_ROUNDS;
+             // [SENTIENT PATHWAY EXECUTION]
+             const observations = await processAgentPathways(fullRes, setToolProgress);
+             setToolProgress(null);
+             const visibleReply = (chatSource.get(botBubble)?.text || '').trim();
+             const missedAction = !observations.length && !hasExecutableTag(fullRes) && looksLikeEmptyPromise(visibleReply) && nudge < 3 && round < roundLimit;
 
-           if (missedAction) {
-             // The model announced an action ("Let me check...") without outputting a tag.
-             // Hide the empty promise bubble and immediately auto-nudge it to execute right now.
-             botBubble?.remove();
-             followUp = '[SYSTEM_NUDGE] You described an action without outputting any pathway tag, so NOTHING ran. Do NOT announce or ask permission — output the exact [RUN_CMD: ...] (or other pathway) tag right now to execute it immediately. [/SYSTEM_NUDGE]';
-             aiHistory.push({ role: 'user', text: text });
-             aiHistory.push({ role: 'model', text: visibleReply });
-           } else {
-             if (observations.length && round < roundLimit) followUp = resultsMessage(observations);
-             followUpImages = observations.filter((o) => o.kind === 'image' && o.image).map((o) => o.image);
-
-             // Suppress completely empty bubbles (e.g., tag-only turns where followUp continues or pure UI tags)
-             if (!visibleReply) {
+             if (missedAction) {
+               // The model announced an action ("Let me check...") without outputting a tag.
+               // Hide the empty promise bubble and immediately auto-nudge it to execute right now.
                botBubble?.remove();
+               followUp = '[SYSTEM_NUDGE] You described an action without outputting any pathway tag, so NOTHING ran. Do NOT announce or ask permission — output the exact [RUN_CMD: ...] (or other pathway) tag right now to execute it immediately. [/SYSTEM_NUDGE]';
+               aiHistory.push({ role: 'user', text: text });
+               aiHistory.push({ role: 'model', text: visibleReply });
+             } else {
+               if (observations.length && round < roundLimit) followUp = resultsMessage(observations);
+               followUpImages = observations.filter((o) => o.kind === 'image' && o.image).map((o) => o.image);
+
+               // Suppress completely empty bubbles (e.g., tag-only turns where followUp continues or pure UI tags)
+               if (!visibleReply) {
+                 botBubble?.remove();
+               }
+
+               // Update chat session context memory (preserve compact tags so the model keeps using them)
+               aiHistory.push({ role: 'user', text: text });
+               aiHistory.push({ role: 'model', text: modelHistoryEntry(fullRes, visibleReply) });
+               if (aiHistory.length > AI_HISTORY_KEEP_LIMIT) aiHistory = aiHistory.slice(-AI_HISTORY_KEEP_LIMIT);
+
+               // Auto-save chat history to active file
+               autoSaveCurrentChat();
+
+               // Optional desktop Talk-Back speech synthesis for final visible replies
+               if (visibleReply && !followUp && typeof window.jarrodSpeakReply === 'function') {
+                 window.jarrodSpeakReply(visibleReply);
+               }
              }
-
-             // Update chat session context memory (preserve compact tags so the model keeps using them)
-             aiHistory.push({ role: 'user', text: text });
-             aiHistory.push({ role: 'model', text: modelHistoryEntry(fullRes, visibleReply) });
-             if (aiHistory.length > AI_HISTORY_KEEP_LIMIT) aiHistory = aiHistory.slice(-AI_HISTORY_KEEP_LIMIT);
-
-             // Auto-save chat history to active file
-             autoSaveCurrentChat();
-
-             // Optional desktop Talk-Back speech synthesis for final visible replies
-             if (visibleReply && !followUp && typeof window.jarrodSpeakReply === 'function') {
-               window.jarrodSpeakReply(visibleReply);
-             }
-           }
+          }
+        } catch (doneErr) {
+          setToolProgress(null);
+          appendLogLine(`AI post-process error: ${doneErr?.message || doneErr}`, 'error');
+          if (!fullRes) showError(`AI error: ${doneErr?.message || doneErr}`);
+        } finally {
+          setAiBusy(false);
+          // Refresh memory indicator immediately after each interaction
+          updateMemoryIndicator();
         }
-        setAiBusy(false);
-        // Refresh memory indicator immediately after each interaction
-        updateMemoryIndicator();
         // What the actions returned (or an automatic no-tag nudge) goes straight back to the AI.
         if (followUp) {
           const isNudge = followUp.startsWith('[SYSTEM_NUDGE]');
