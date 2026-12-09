@@ -1,9 +1,10 @@
 {
-  "version": "12.3.0",
-  "cache": "jarrod-app-v15",
+  "version": "12.4.0",
+  "cache": "jarrod-app-v16",
   "updatedAt": "2026-12-09",
   "changes": [
-    "Restored jarrodagent (with the 1:10 PM AI intelligence upgrade) as the single main Jarrod Agent app across all repos",
-    "Auto-deploy runs systemctl daemon-reload cleanly on server updates"
+    "Added PWA manifest, home-screen app icons, and favicon to main server (fixes Home Screen install and 404s)",
+    "Added automatic sleep-wake reconnect in web/bridge.js for mobile browsers",
+    "Added ‹ System back buttons on Tasks & Downloads, Saved Chats close button, non-overlapping toasts, and desktop 1280px header fixes"
   ]
 }

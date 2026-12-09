@@ -12,7 +12,11 @@
 .tabs::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
 .tab { flex-shrink: 0; scroll-snap-align: start; white-space: nowrap; }
 
-@media (max-width: 1200px) {
+/* Keep header clock date on one line and prevent search box collapse on standard laptops. */
+#mon-clock, .clock-date, .clock-time { white-space: nowrap; }
+.header-search-input { min-width: 180px; }
+
+@media (max-width: 1400px) {
   .header { height: auto; min-height: 60px; flex-wrap: wrap; padding: 8px 12px; row-gap: 8px; }
   .header-center { flex-wrap: wrap; justify-content: flex-start; order: 3; flex-basis: 100%; }
   .header-right { flex-wrap: wrap; justify-content: flex-end; gap: 8px; }

@@ -199,6 +199,11 @@ body.phone .chat-sidebar .chat-list-header {
   font: 500 var(--ph-text-xs) var(--font-ui) !important; letter-spacing: 0 !important; text-transform: none !important; color: var(--text-muted) !important;
 }
 body.phone .chat-sidebar .chat-list { flex: 1 1 auto !important; flex-basis: auto !important; max-height: none !important; overflow-y: auto; }
+body.phone .phone-drawer-head {
+  display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--ph-1);
+  font: 600 var(--ph-text-md) var(--font-ui); color: var(--text-primary);
+}
+body.phone .phone-back-btn { height: 36px; min-height: 36px; padding: 0 var(--ph-3); font-size: var(--ph-text-sm); margin-right: var(--ph-2); }
 body.phone .phone-scrim { position: absolute; inset: 0; z-index: 29; background: rgba(0,0,0,.45); display: none; }
 body.phone .phone-scrim.open { display: block; }
 
@@ -221,9 +226,9 @@ body.phone .phone-nav button:focus-visible { outline: 2px solid var(--accent); o
 /* Hidden while typing so the keyboard has room. */
 body.phone.typing .phone-nav { display: none; }
 
-/* Toasts: compact, just above the tabs. */
+/* Toasts: compact, floating cleanly above the composer/console input bar. */
 body.phone .toast-container, body.phone #toast-container {
-  left: var(--ph-3) !important; right: var(--ph-3) !important; bottom: calc(132px + env(safe-area-inset-bottom)) !important; top: auto !important;
+  left: var(--ph-3) !important; right: var(--ph-3) !important; bottom: calc(152px + env(safe-area-inset-bottom)) !important; top: auto !important;
 }
 body.phone .toast-notification {
   padding: var(--ph-2) var(--ph-3) !important; font-size: var(--ph-text-sm) !important; border-radius: var(--ph-r-md) !important;

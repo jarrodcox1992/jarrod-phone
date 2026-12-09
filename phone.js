@@ -193,6 +193,20 @@
     function closeDrawer() { if (sidebar) { sidebar.classList.remove('open'); scrim.classList.remove('open'); } }
     scrim.addEventListener('click', closeDrawer);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDrawer(); });
+    if (sidebar && !sidebar.querySelector('.phone-drawer-head')) {
+      const dh = document.createElement('div');
+      dh.className = 'phone-drawer-head';
+      const dt = document.createElement('span');
+      dt.textContent = 'Chats';
+      const dc = document.createElement('button');
+      dc.type = 'button';
+      dc.className = 'phone-icon-btn round';
+      dc.textContent = '✕';
+      dc.setAttribute('aria-label', 'Close saved chats');
+      dc.addEventListener('click', closeDrawer);
+      dh.append(dt, dc);
+      sidebar.prepend(dh);
+    }
 
     // ── Top bar: drawer button, name + open chat, new chat, AI light ──────────
     const headerLeft = document.querySelector('.header-left');
@@ -281,6 +295,26 @@
     const TITLES = { logs: 'Console', scripts: 'Tasks', downloads: 'Downloads', config: 'Settings', uibuilder: 'Builder' };
     for (const [id, text] of Object.entries(TITLES)) {
       const t = document.querySelector(`#tab-content-${id} .tab-title`); if (t) t.textContent = text;
+    }
+    if (FULL) {
+      for (const subId of ['scripts', 'downloads']) {
+        const hdr = document.querySelector(`#tab-content-${subId} .tab-header`);
+        if (hdr && !hdr.querySelector('.phone-back-btn')) {
+          const back = document.createElement('button');
+          back.type = 'button';
+          back.className = 'phone-icon-btn phone-back-btn';
+          back.textContent = '‹ System';
+          back.setAttribute('aria-label', 'Back to System');
+          back.addEventListener('click', () => showTab('system'));
+          hdr.prepend(back);
+        }
+      }
+    }
+    const cliInput = document.getElementById('terminal-cli-input');
+    if (cliInput) cliInput.placeholder = 'Run command or /help…';
+    const revealBtn = document.getElementById('btn-dl-reveal');
+    if (revealBtn && window.process && window.process.platform && window.process.platform !== 'darwin') {
+      revealBtn.textContent = '📂 Show folder';
     }
     const cw = document.getElementById('btn-change-workspace'); if (cw) cw.textContent = 'Change folder';
     const ow = document.getElementById('btn-open-workspace'); if (ow) ow.textContent = 'Open folder';
