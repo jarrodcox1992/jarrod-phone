@@ -1,7 +1,10 @@
-# Jarrod phone app
+# Jarrod Phone App (Companion PWA)
 
-An installable web app (PWA) version of Jarrod Agent for your phone. It runs on its own,
-with no Mac server, and chats through DeepSeek using your own API key.
+> **Main App:** All development and the full mobile-first Jarrod Agent app live in **[jarrodcox1992/jarrodagent](https://github.com/jarrodcox1992/jarrodagent)** (cloud server, Android/Termux, Tailscale, multi-AI fallback, ADB, files, terminal, and Git).
+>
+> Open **Settings → Main Jarrod Agent App** inside this PWA to save your private server URL and auto-redirect straight to the main app.
+
+An installable companion web app (PWA) version of Jarrod Agent for your phone. It can redirect straight to your main Jarrod server, or run on its own with DeepSeek chat using your own API key.
 
 ## Turn it on (GitHub Pages)
 

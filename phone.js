@@ -1,21 +1,33 @@
-// Phone layout: one top bar, a bottom tab bar, a saved-chats drawer and the chat as the
-// start screen. It drives the app's own (hidden) tab buttons, so renderer.js keeps all
-// its logic, and [SWITCH_TAB] tags from the AI still move the bottom bar.
+// Phone layout (mobile-first default): one top bar, a bottom tab bar, a saved-chats
+// drawer and the chat as the start screen. It drives the app's own (hidden) tab buttons,
+// so renderer.js keeps all its logic, and [SWITCH_TAB] tags from the AI still move the
+// bottom bar.
 //
 // It runs in three places and adapts to each:
-//   • the full server (server.js, on a Mac or on Android in Termux): every feature works,
-//     so it adds Tasks and System tabs. Used only on a narrow screen, or with ?phone.
-//   • the installed phone app (docs/, window.JarrodApp): DeepSeek chat only; adds the
-//     DeepSeek key card to Settings.
+//   • the full server (server.js, on Oracle Cloud, Android Termux, or Mac): every feature
+//     works, so it adds Tasks and System tabs. Mobile-first is the default everywhere; pass
+//     ?desktop in the URL to open the legacy desktop HUD.
+//   • the companion phone PWA (docs/, window.JarrodApp): can redirect straight to your
+//     main Jarrod server, or run standalone DeepSeek chat.
 //   • the claude.ai copy: chat only.
 // Shared by all three: docs/ gets a copy through `npm run phone-app:sync`.
 (function () {
   'use strict';
   const MODE = window.JarrodApp ? 'app' : (window.__JARROD_ENV ? 'server' : 'artifact');
   const FULL = MODE === 'server';
-  const isPhoneViewport = window.matchMedia('(max-width: 820px)').matches
-    || (window.matchMedia('(hover: none) and (pointer: coarse)').matches && window.matchMedia('(max-width: 1024px)').matches);
-  if (FULL && !/[?&]phone\b/.test(location.search) && !isPhoneViewport) return;
+  const MAIN_URL_KEY = 'jarrod-main-server-url';
+  const MAIN_AUTO_KEY = 'jarrod-main-server-auto';
+  const isSafeServerUrl = (u) => /^https:\/\/[^\s]+$/i.test(u) || /^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?(?:\/[^\s]*)?$/i.test(u);
+  if (MODE === 'app' && !/[?&]stay\b/.test(location.search)) {
+    try {
+      const savedUrl = (localStorage.getItem(MAIN_URL_KEY) || '').trim();
+      if (localStorage.getItem(MAIN_AUTO_KEY) === '1' && isSafeServerUrl(savedUrl)) {
+        location.replace(savedUrl);
+        return;
+      }
+    } catch (e) { /* storage unavailable */ }
+  }
+  if (FULL && /[?&]desktop\b/.test(location.search)) return;
 
   // Line icons (24×24, stroke = currentColor), so they follow the theme's text colours.
   const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -807,8 +819,68 @@
     clear.addEventListener('click', () => { key.value = ''; app.setAiSettings({ key: '' }); status.textContent = 'Key removed from this phone.'; });
 
     card.append(h, intro, keyLabel, keyRow, modelLabel, model, list, actions, status);
+
+    // Main Jarrod Agent server card: directs companion PWA users to the full mobile-first main app.
+    const mainCard = document.createElement('section');
+    mainCard.className = 'phone-ai-card';
+    mainCard.setAttribute('aria-labelledby', 'main-app-card-title');
+    const mh = document.createElement('h3'); mh.id = 'main-app-card-title'; mh.textContent = 'Main Jarrod Agent App';
+    const mIntro = document.createElement('p');
+    mIntro.className = 'phone-ai-note';
+    mIntro.append('The main Jarrod Agent mobile app runs on your server or Termux with full AI fallback, files, Git, ADB, and tools (');
+    const repoLink = document.createElement('a');
+    repoLink.href = 'https://github.com/jarrodcox1992/jarrodagent';
+    repoLink.target = '_blank';
+    repoLink.rel = 'noopener';
+    repoLink.textContent = 'jarrodcox1992/jarrodagent';
+    mIntro.append(repoLink, '). Paste your private server link below to jump straight there.');
+
+    const urlLabel = document.createElement('label'); urlLabel.htmlFor = 'main-server-url'; urlLabel.textContent = 'Main server URL';
+    const urlInput = document.createElement('input');
+    urlInput.id = 'main-server-url'; urlInput.type = 'url'; urlInput.autocomplete = 'off'; urlInput.spellcheck = false;
+    urlInput.placeholder = 'https://jarrod.your-tailnet.ts.net/#token=…';
+    try { urlInput.value = localStorage.getItem(MAIN_URL_KEY) || ''; } catch (e) {}
+
+    const autoRow = document.createElement('label'); autoRow.className = 'ph-switch';
+    const autoCb = document.createElement('input'); autoCb.type = 'checkbox';
+    try { autoCb.checked = localStorage.getItem(MAIN_AUTO_KEY) === '1'; } catch (e) {}
+    const autoText = document.createElement('span'); autoText.textContent = 'Auto-open main Jarrod server on launch (use ?stay=1 to return here)';
+    autoRow.append(autoCb, autoText);
+
+    const mActions = document.createElement('div'); mActions.className = 'phone-ai-row';
+    const openBtn = document.createElement('button'); openBtn.type = 'button'; openBtn.className = 'phone-primary'; openBtn.textContent = 'Save & open main app';
+    const clearBtn = document.createElement('button'); clearBtn.type = 'button'; clearBtn.className = 'phone-icon-btn'; clearBtn.textContent = 'Clear';
+    mActions.append(openBtn, clearBtn);
+    const mStatus = document.createElement('p'); mStatus.className = 'phone-ai-status'; mStatus.setAttribute('role', 'status');
+    mStatus.textContent = urlInput.value ? 'Main server link saved.' : 'No server link saved yet.';
+
+    openBtn.addEventListener('click', () => {
+      const val = urlInput.value.trim();
+      if (!isSafeServerUrl(val)) {
+        mStatus.textContent = 'Enter a valid https:// (or http://127.0.0.1) Jarrod server URL.';
+        urlInput.focus();
+        return;
+      }
+      try {
+        localStorage.setItem(MAIN_URL_KEY, val);
+        localStorage.setItem(MAIN_AUTO_KEY, autoCb.checked ? '1' : '0');
+      } catch (e) {}
+      mStatus.textContent = 'Opening Main Jarrod Agent App…';
+      location.href = val;
+    });
+    autoCb.addEventListener('change', () => {
+      try { localStorage.setItem(MAIN_AUTO_KEY, autoCb.checked ? '1' : '0'); } catch (e) {}
+    });
+    clearBtn.addEventListener('click', () => {
+      urlInput.value = '';
+      autoCb.checked = false;
+      try { localStorage.removeItem(MAIN_URL_KEY); localStorage.setItem(MAIN_AUTO_KEY, '0'); } catch (e) {}
+      mStatus.textContent = 'Main server link cleared.';
+    });
+    mainCard.append(mh, mIntro, urlLabel, urlInput, autoRow, mActions, mStatus);
+
     const header = panel.querySelector('.tab-header');
-    if (header) header.after(card); else panel.prepend(card);
+    if (header) header.after(mainCard, card); else panel.prepend(mainCard, card);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
