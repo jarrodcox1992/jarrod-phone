@@ -1,10 +1,11 @@
 {
-  "version": "12.7.0",
-  "cache": "jarrod-app-v20",
+  "version": "12.8.0",
+  "cache": "jarrod-app-v21",
   "updatedAt": "2026-12-09",
   "changes": [
-    "Saved Chats overhaul: newest-first sorting, smart human titles + previews, instant live search, inline rename, two-tap safe delete (no blocking prompts), auto-restore last chat on reload, and automatic corrupt/empty chat repair",
-    "Fixed Reset button bug that previously risked overwriting the previous saved chat",
-    "Replaced non-existent gemini-4-* model IDs with active Gemini 2.5/2.0 models and sped up mobile startup"
+    "Upgraded phone-adb with smart reconnect, offline-device pruning, mDNS polling, persistent tcpip 5555 (survives Wi-Fi drops & 5G), and --status / --open-settings / --pair helpers",
+    "Auto-syncs ~/bin/phone-adb to the linked phone over Tailscale on deploy",
+    "Closed stdin on spawned CLI commands in main.js so ssh, su, and am start never hang waiting for interactive input",
+    "Updated Android guidance so Jarrod never wastes turns on blocked adb_wifi_enabled/su and guides one-step Wireless debugging pairing"
   ]
 }
