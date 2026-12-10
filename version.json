@@ -1,11 +1,9 @@
 {
-  "version": "12.11.0",
-  "cache": "jarrod-app-v24",
+  "version": "12.12.0",
+  "cache": "jarrod-app-v25",
   "updatedAt": "2026-12-09",
   "changes": [
-    "Remembers rejected/empty-balance engine keys per session so Jarrod skips broken keys immediately and routes straight to healthy engines (zero wasted round-trips)",
-    "Removed retired gpt-3.5-turbo (HTTP 404) and gemini-flash-lite-latest defaults; added current GPT-4.1 / GPT-5 options",
-    "Applied usage-tracker.js patch cleanly into main.js with current 2026 model pricing and safe stream_options fallback",
-    "Replaced blocking window.prompt() in web/bridge.js with a non-blocking Shadow-DOM dialog modal"
+    "Instant command execution (<0.5s): direct Run:/$/! shell commands, dark/light/theme switches, flashlight, battery, vibrate, brightness, and ADB reconnect/pair execute immediately without slow LLM loops",
+    "Faster AI command turns (low thinking effort on quick actions & follow-ups) and simple, short, plain responses by default"
   ]
 }
