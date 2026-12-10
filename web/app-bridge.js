@@ -28,8 +28,8 @@
   // ── DeepSeek, called straight from the phone ───────────────────────────────
   // The key is kept only in this browser's storage and is sent only to DeepSeek
   // (the page's Content-Security-Policy allows no other host).
-  const APP_VERSION = '12.15.0';
-  const APP_CACHE = 'jarrod-app-v28';
+  const APP_VERSION = '12.16.0';
+  const APP_CACHE = 'jarrod-app-v29';
 
   const DEEPSEEK_URL = 'https://api.deepseek.com/chat/completions';
   const DEFAULT_MODEL = 'deepseek-flash';

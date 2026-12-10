@@ -1,10 +1,12 @@
 {
-  "version": "12.15.0",
-  "cache": "jarrod-app-v28",
-  "releasedAt": "2026-12-10T07:00:00Z",
+  "version": "12.16.0",
+  "cache": "jarrod-app-v29",
+  "releasedAt": "2026-12-10T23:50:00Z",
   "changelog": [
-    "Added offline app-shell Service Worker (/sw.js) so brief 5G or Tailscale drops open cleanly with live auto-reconnect instead of Android's 'Can't connect to the site' popup",
-    "Added Trusted Types createScriptURL allowlist strictly for same-origin sw.js so Service Worker registration works under strict CSP",
-    "Added non-blocking live Reconnecting banner with one-tap Retry that disappears automatically once reconnected"
+    "Pre-write JS syntax guard in main.js blocks broken AI self-edits before overwriting live Jarrod files",
+    "Fixed stale EventSource reconnect race in web/bridge.js that could falsely trigger 'open in another tab' on mobile",
+    "Restricted automatic network retries in web/bridge.js to idempotent channels so 5G drops never duplicate AI chats or shell commands",
+    "Eliminated saved-chat trailing-newline repair churn and capped .repair-backup growth",
+    "Added null-safe DOM guards in ui-manager.js and phone.js"
   ]
 }

@@ -129,7 +129,7 @@
         if (r.labelId) t.id = r.labelId;
         b.appendChild(t);
         if (r.go) { const c = document.createElement('span'); c.className = 'ph-chev'; c.innerHTML = ICON.chevron; b.appendChild(c); }
-        b.addEventListener('click', () => { if (r.go) r.go(); else document.getElementById(r.id).click(); });
+        b.addEventListener('click', () => { if (r.go) r.go(); else document.getElementById(r.id)?.click(); });
         actions.appendChild(b);
       }
       const conn = document.createElement('section');

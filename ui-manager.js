@@ -1130,7 +1130,8 @@ class UIManager {
       labelInput.value = editProps.label || editProps.content || '';
       propsInput.value = JSON.stringify(editProps, null, 2);
       
-      document.getElementById('uib-btn-submit').textContent = 'UPDATE COMPONENT';
+      const submitBtn = document.getElementById('uib-btn-submit');
+      if (submitBtn) submitBtn.textContent = 'UPDATE COMPONENT';
       const cancelBtn = document.getElementById('uib-btn-cancel-edit');
       if (cancelBtn) { cancelBtn.classList.remove('hidden'); cancelBtn.style.display = 'inline-block'; }
     }

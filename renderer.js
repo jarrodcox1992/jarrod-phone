@@ -10,9 +10,9 @@ function initiateBootSequence() {
 
   const finishBoot = () => {
     if (loader) loader.classList.add('hidden');
-    appendLogLine('⚡ QUANTUM NEXUS v12.7 ONLINE. WELCOME, DEVELOPER.', 'success');
+    appendLogLine('⚡ QUANTUM NEXUS v12.16 ONLINE. WELCOME, DEVELOPER.', 'success');
     if (!document.body?.classList.contains('phone')) {
-      setTimeout(() => window.uiManager?.showToast('Quantum Nexus v12.7 Online ⚡', 'success', 3500), 300);
+      setTimeout(() => window.uiManager?.showToast('Quantum Nexus v12.16 Online ⚡', 'success', 3500), 300);
     }
     setTimeout(() => {
       if (!isWatcherActive && !window.JarrodApp) {
@@ -2335,7 +2335,7 @@ function chatMarkdown(messages, filename) {
     markdown += `### ${isBot ? 'AI ASSISTANT' : 'USER'} - ${time}\n\n${escapeChatText(text)}\n\n`;
     markdown += `--------------------------------------------------------------------------------\n\n`;
   });
-  return markdown;
+  return markdown.trimEnd() + '\n';
 }
 
 async function autoSaveCurrentChat() {
