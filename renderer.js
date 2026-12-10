@@ -1713,9 +1713,16 @@ async function submitPrompt(opts = {}) {
     armStallWatchdog(70000);
     // Say why it is slow while the thinking dots are still the only thing shown.
     const label = botText.querySelector('.thinking-label');
-    if (label) label.textContent = chunk.type === 'ratelimit'
-      ? `Rate limited by ${chunk.model || 'the provider'}; retrying…`
-      : 'Trying another model…';
+    if (label) {
+      if (chunk.type === 'ratelimit') {
+        label.textContent = `Rate limited by ${chunk.model || 'the provider'}; retrying once…`;
+      } else if (chunk.to) {
+        const why = chunk.reason ? ` (${String(chunk.reason).slice(0, 56)})` : '';
+        label.textContent = `Switching to ${chunk.to}${why}…`;
+      } else {
+        label.textContent = chunk.reason ? `Trying another model (${String(chunk.reason).slice(0, 48)})…` : 'Trying another model…';
+      }
+    }
   } else if (chunk.type === 'done') {
         if (finished) return; // already ended by Stop
         finished = true;
