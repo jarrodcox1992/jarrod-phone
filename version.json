@@ -1,9 +1,10 @@
 {
-  "version": "12.12.0",
-  "cache": "jarrod-app-v25",
+  "version": "12.13.0",
+  "cache": "jarrod-app-v26",
   "updatedAt": "2026-12-09",
   "changes": [
-    "Instant command execution (<0.5s): direct Run:/$/! shell commands, dark/light/theme switches, flashlight, battery, vibrate, brightness, and ADB reconnect/pair execute immediately without slow LLM loops",
-    "Faster AI command turns (low thinking effort on quick actions & follow-ups) and simple, short, plain responses by default"
+    "Fixed cloud/ensure-tools.sh exit-1 deploy failure when recent AI log filter was empty and added sanitized server error & git-tree diagnostics",
+    "Hardened cloud/deploy.sh to auto-stash dirty server edits and restart inactive jarrod.service automatically",
+    "Applied 2-column mobile welcome chips and light-mode card/chrome theming to canonical phone.css & style.css"
   ]
 }

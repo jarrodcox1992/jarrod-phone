@@ -90,7 +90,13 @@ body.light-mode {
   --text-secondary: #475569;
   --text-muted: #94a3b8;
   --border: rgba(0, 0, 0, 0.08);
+  --bg-terminal: #f8fafc;
 }
+body.light-mode .update-title { border-bottom-color: rgba(15, 23, 42, 0.12); }
+body.light-mode .google-search-input::placeholder { color: rgba(15, 23, 42, 0.45); }
+body.light-mode ::-webkit-scrollbar-thumb { background: rgba(15, 23, 42, 0.18); }
+body.light-mode ::-webkit-scrollbar-thumb:hover { background: rgba(15, 23, 42, 0.30); }
+body.light-mode .google-search-wrapper { background: #f1f5f9; border-color: rgba(15, 23, 42, 0.12); box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08); }
 
 .hidden {
   display: none !important;
@@ -1552,7 +1558,7 @@ input, textarea, select {
 
 /* Updates card (Config tab), styled like the config cards above it */
 #tab-content-config > * { flex-shrink: 0; } /* the tab scrolls; its cards keep their height */
-.update-card { margin-top: 20px; padding: 20px; display: flex; flex-direction: column; gap: 12px; background: rgba(0, 0, 0, 0.4); border: 1px solid var(--border); border-radius: 12px; }
+.update-card { margin-top: 20px; padding: 20px; display: flex; flex-direction: column; gap: 12px; background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 12px; }
 .update-title { margin: 0; padding-bottom: 10px; font-size: 12px; color: var(--cyan); border-bottom: 1px solid rgba(255, 255, 255, 0.05); text-transform: uppercase; letter-spacing: 1px; }
 .update-card [hidden] { display: none !important; }
 .update-status { color: var(--text-secondary); font-size: 13px; margin: 0; overflow-wrap: anywhere; }
@@ -1579,7 +1585,7 @@ input, textarea, select {
 .dl-status:empty { display: none; }
 .dl-status { margin: 0; font-size: 12px; color: var(--text-secondary); }
 .dl-status.is-error { color: var(--red); }
-.dl-card { padding: 16px; display: flex; flex-direction: column; gap: 10px; background: rgba(0, 0, 0, 0.4); border: 1px solid var(--border); border-radius: 12px; }
+.dl-card { padding: 16px; display: flex; flex-direction: column; gap: 10px; background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 12px; }
 .dl-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .dl-card-head .update-title { border-bottom: 0; padding-bottom: 0; }
 .dl-list { list-style: none; display: flex; flex-direction: column; gap: 6px; }

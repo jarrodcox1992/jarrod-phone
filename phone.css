@@ -137,6 +137,7 @@ body.phone .phone-welcome { padding: 0 var(--ph-4) var(--ph-3); display: flex; f
 body.phone .phone-welcome[hidden] { display: none; }
 body.phone .phone-welcome h2 { flex: 1 0 100%; margin: 0 0 var(--ph-2); font: 600 var(--ph-text-xl)/1.25 var(--font-ui); color: var(--text-primary); }
 body.phone .phone-welcome button {
+  flex: 1 1 calc(50% - var(--ph-2));
   min-height: 40px; padding: var(--ph-2) var(--ph-3); border-radius: var(--ph-r-pill); cursor: pointer;
   font: 400 var(--ph-text-sm) var(--font-ui); background: transparent; color: var(--text-secondary); border: 1px solid var(--border);
 }
