@@ -4023,14 +4023,12 @@ async function renderConfigForm() {
                 <option value="gemini-flash-latest" ${model === 'gemini-flash-latest' ? 'selected' : ''}>gemini-flash-latest</option>
               </optgroup>
               <optgroup label="OPENAI">
+                <option value="gpt-5" ${model === 'gpt-5' ? 'selected' : ''}>gpt-5</option>
+                <option value="gpt-5-mini" ${model === 'gpt-5-mini' ? 'selected' : ''}>gpt-5-mini</option>
+                <option value="gpt-4.1" ${model === 'gpt-4.1' ? 'selected' : ''}>gpt-4.1</option>
+                <option value="gpt-4.1-mini" ${model === 'gpt-4.1-mini' ? 'selected' : ''}>gpt-4.1-mini</option>
                 <option value="gpt-4o" ${model === 'gpt-4o' ? 'selected' : ''}>gpt-4o</option>
                 <option value="gpt-4o-mini" ${model === 'gpt-4o-mini' ? 'selected' : ''}>gpt-4o-mini</option>
-                <option value="gpt-4-turbo" ${model === 'gpt-4-turbo' ? 'selected' : ''}>gpt-4-turbo</option>
-                <option value="gpt-4" ${model === 'gpt-4' ? 'selected' : ''}>gpt-4</option>
-                <option value="gpt-3.5-turbo" ${model === 'gpt-3.5-turbo' ? 'selected' : ''}>gpt-3.5-turbo</option>
-                <option value="o1" ${model === 'o1' ? 'selected' : ''}>o1</option>
-                <option value="o1-mini" ${model === 'o1-mini' ? 'selected' : ''}>o1-mini</option>
-                <option value="o1-pro" ${model === 'o1-pro' ? 'selected' : ''}>o1-pro</option>
                 <option value="o3" ${model === 'o3' ? 'selected' : ''}>o3</option>
                 <option value="o3-mini" ${model === 'o3-mini' ? 'selected' : ''}>o3-mini</option>
                 <option value="o4-mini" ${model === 'o4-mini' ? 'selected' : ''}>o4-mini</option>
@@ -4190,7 +4188,7 @@ async function renderConfigForm() {
   const KNOWN_MODELS = {
     ollama: ['gemma4:26b','llama3.1:8b','llama3.2:latest','llama3.3:70b-instruct-q4_K_M','codellama:latest','deepseek-coder:latest','mistral:latest','mixtral:latest','qwen2.5-coder:latest','phi3:latest','command-r:latest','gemma:latest','vicuna:latest','yi:latest','solar:latest'],
     gemini: ['gemini-2.5-flash','gemini-2.5-pro','gemini-2.5-flash-lite','gemini-2.0-flash','gemini-flash-latest'],
-    openai: ['gpt-4o','gpt-4o-mini','gpt-4-turbo','gpt-4','gpt-3.5-turbo','o1','o1-mini','o1-pro','o3','o3-mini','o4-mini'],
+    openai: ['gpt-5','gpt-5-mini','gpt-4.1','gpt-4.1-mini','gpt-4o','gpt-4o-mini','o3','o3-mini','o4-mini'],
     anthropic: ['claude-sonnet-4-20250514','claude-3-5-sonnet-20241022','claude-3-5-haiku-20241022','claude-3-opus-20240229','claude-3-haiku-20240307'],
     deepseek: ['deepseek-flash','deepseek-v4-pro'],
     mistral: ['mistral-large-latest','mistral-medium-latest','mistral-small-latest','open-mixtral-8x22b','open-mixtral-8x7b'],

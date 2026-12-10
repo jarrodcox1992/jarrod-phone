@@ -1,10 +1,11 @@
 {
-  "version": "12.10.0",
-  "cache": "jarrod-app-v23",
+  "version": "12.11.0",
+  "cache": "jarrod-app-v24",
   "updatedAt": "2026-12-09",
   "changes": [
-    "Eliminated 3-minute 'Rate limited... 95%' retry stalls: immediately detects HTTP 402 insufficient balance and HTTP 429 quota/billing exhaustion, and caps transient rate-limit retries to 1 quick retry",
-    "Auto-recovers from HTTP 400 optional-parameter rejections by retrying with standard parameters",
-    "Shows exact fallback engine & failure reasons in the UI and full per-engine breakdown if all engines fail"
+    "Remembers rejected/empty-balance engine keys per session so Jarrod skips broken keys immediately and routes straight to healthy engines (zero wasted round-trips)",
+    "Removed retired gpt-3.5-turbo (HTTP 404) and gemini-flash-lite-latest defaults; added current GPT-4.1 / GPT-5 options",
+    "Applied usage-tracker.js patch cleanly into main.js with current 2026 model pricing and safe stream_options fallback",
+    "Replaced blocking window.prompt() in web/bridge.js with a non-blocking Shadow-DOM dialog modal"
   ]
 }
