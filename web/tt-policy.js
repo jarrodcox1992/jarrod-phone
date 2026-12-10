@@ -19,6 +19,13 @@
   if (window.trustedTypes && typeof window.trustedTypes.createPolicy === 'function') {
     window.trustedTypes.createPolicy('default', {
       createHTML: (s) => window.DOMPurify.sanitize(s, options),
+      createScriptURL: (url) => {
+        const resolved = new URL(String(url), location.href);
+        if (resolved.origin === location.origin && (resolved.pathname === '/sw.js' || resolved.pathname.endsWith('/sw.js'))) {
+          return resolved.href;
+        }
+        throw new TypeError(`Blocked untrusted ScriptURL: ${url}`);
+      },
     });
     return;
   }
