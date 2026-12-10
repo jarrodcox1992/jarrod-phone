@@ -1,10 +1,9 @@
 {
-  "version": "12.13.0",
-  "cache": "jarrod-app-v26",
+  "version": "12.14.0",
+  "cache": "jarrod-app-v27",
   "updatedAt": "2026-12-09",
   "changes": [
-    "Fixed cloud/ensure-tools.sh exit-1 deploy failure when recent AI log filter was empty and added sanitized server error & git-tree diagnostics",
-    "Hardened cloud/deploy.sh to auto-stash dirty server edits and restart inactive jarrod.service automatically",
-    "Applied 2-column mobile welcome chips and light-mode card/chrome theming to canonical phone.css & style.css"
+    "Ultra-fast 24/7 server resilience: 1-second systemd auto-restart (RestartSec=1) and 15-second continuous health/firewall/Tailscale watchdog",
+    "Sub-second client auto-reconnect in web/bridge.js: 500ms SSE retry, 5s server ping heartbeat, 3s silent dead-socket detector, instant focus/online/visibility wake-up, and automatic retry on transient mobile network drops"
   ]
 }
