@@ -10,7 +10,9 @@
   // Common English ASR phonetic spellings of "Jarrod" on Android/Chrome SpeechRecognition.
   const GREETING = '(?:hey|ok|okay|hi|yo|hello)';
   const NAME = '(?:jarrod|jared|jarred|jarod|jerrad|jerrod|gerard|gerrard|garrett|jarad|gerad)';
-  const WAKE_RE = new RegExp(`\\b(${GREETING}[\\s,]+${NAME}(?:[\\s,]+agent)?)\\b[\\s,.:;!?\\u2013\\u2014-]*([\\s\\S]*)$`, 'i');
+  // Greedy prefix ensures Android Chrome duplicate continuous transcripts ("hey jarrod hey jarrod ...")
+  // match the latest wake phrase and extract only the actual spoken command.
+  const WAKE_RE = new RegExp(`^(?:[\\s\\S]*\\b)?(${GREETING}[\\s,]+${NAME}(?:[\\s,]+agent)?)\\b[\\s,.:;!?\\u2013\\u2014-]*([\\s\\S]*)$`, 'i');
   const CANCEL_RE = /^(?:cancel|never\s*mind|nevermind|stop\s+listening|forget\s+it|dismiss)[\s.!?]*$/i;
 
   function parseWakePhrase(raw) {

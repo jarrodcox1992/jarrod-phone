@@ -621,6 +621,8 @@
         wakeBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
         wakeBtn.setAttribute('aria-label', !on ? 'Hey Jarrod wake word off' : (wakeAwake ? 'Hey Jarrod is listening for your command' : 'Hey Jarrod wake word on'));
         wakeBtn.title = !on ? 'Turn on "Hey Jarrod" hands-free voice' : 'Hands-free "Hey Jarrod" active (tap to turn off)';
+        const lbl = wakeBtn.querySelector('span');
+        if (lbl) lbl.textContent = !on ? 'Hey' : (wakeAwake ? 'Listening…' : 'Hey •');
       }
       if (!manualRec) {
         box.placeholder = wakeAwake ? 'Listening for your command…' : defaultPlaceholder();
@@ -891,6 +893,13 @@
 
     paintWake();
     if (canRunWake()) scheduleWakeRestart(600);
+    // Android Chrome sometimes blocks SpeechRecognition.start() before a user gesture after reload:
+    // the first tap or keypress anywhere arms it seamlessly.
+    const gestureArm = () => {
+      if (canRunWake() && !wakeRec) startWakeRec();
+    };
+    document.addEventListener('pointerdown', gestureArm, { passive: true });
+    document.addEventListener('keydown', gestureArm, { passive: true });
 
     // ── Manual push-to-talk mic button ──────────────────────────────────────
     const stopManual = () => { if (manualRec) manualRec.stop(); };
