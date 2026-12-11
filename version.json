@@ -1,11 +1,10 @@
 {
-  "version": "12.18.0",
-  "cache": "jarrod-app-v31",
-  "releasedAt": "2026-12-11T07:20:00Z",
+  "version": "12.19.0",
+  "cache": "jarrod-app-v32",
+  "releasedAt": "2026-12-11T08:15:00Z",
   "changelog": [
-    "Full multi-turn voice conversation mode in 'Hey Jarrod': after Jarrod replies aloud, the mic stays directly open for follow-up commands for 25s without repeating 'Hey Jarrod'",
-    "Fixed Android Chrome mic-lock bug by releasing SpeechRecognition with abort() and handling lingering speechSynthesis state after TTS finishes",
-    "Added rolling multi-turn conversation memory and TTS-wait timing to background/screen-off jarrod-hey daemon",
-    "Say 'bye', 'thanks Jarrod', 'that's all', or stay quiet to return cleanly to 'Hey Jarrod' standby"
+    "Fixed Android Chrome SpeechRecognition Turn-2 deaf mic bug by using single-utterance mode (continuous=false) looping seamlessly via onend",
+    "Removed Web Audio AudioContext chime collision on Android Chrome so Android Audio Focus never blocks SpeechRecognizer",
+    "Added 2.5s post-send resume safety check so synchronous local UI commands (like 'dark mode') also reopen the conversation mic"
   ]
 }
