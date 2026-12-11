@@ -10,9 +10,9 @@ function initiateBootSequence() {
 
   const finishBoot = () => {
     if (loader) loader.classList.add('hidden');
-    appendLogLine('⚡ QUANTUM NEXUS v12.16 ONLINE. WELCOME, DEVELOPER.', 'success');
+    appendLogLine('⚡ QUANTUM NEXUS v12.20 ONLINE. WELCOME, DEVELOPER.', 'success');
     if (!document.body?.classList.contains('phone')) {
-      setTimeout(() => window.uiManager?.showToast('Quantum Nexus v12.16 Online ⚡', 'success', 3500), 300);
+      setTimeout(() => window.uiManager?.showToast('Quantum Nexus v12.20 Online ⚡', 'success', 3500), 300);
     }
     setTimeout(() => {
       if (!isWatcherActive && !window.JarrodApp) {
@@ -1533,6 +1533,7 @@ async function submitPrompt(opts = {}) {
       aiHistory.push({ role: 'model', text: reply });
       if (aiHistory.length > AI_HISTORY_KEEP_LIMIT) aiHistory = aiHistory.slice(-AI_HISTORY_KEEP_LIMIT);
       autoSaveCurrentChat();
+      window.dispatchEvent(new CustomEvent('jarrod-local-reply', { detail: { text: reply } }));
       return;
     }
   }

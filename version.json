@@ -1,10 +1,11 @@
 {
-  "version": "12.19.0",
-  "cache": "jarrod-app-v32",
-  "releasedAt": "2026-12-11T08:15:00Z",
+  "version": "12.20.0",
+  "cache": "jarrod-app-v33",
+  "releasedAt": "2026-12-11T09:10:00Z",
   "changelog": [
-    "Fixed Android Chrome SpeechRecognition Turn-2 deaf mic bug by using single-utterance mode (continuous=false) looping seamlessly via onend",
-    "Removed Web Audio AudioContext chime collision on Android Chrome so Android Audio Focus never blocks SpeechRecognizer",
-    "Added 2.5s post-send resume safety check so synchronous local UI commands (like 'dark mode') also reopen the conversation mic"
+    "Fixed Android ARG_MAX crash in termux/jarrod-hey by sending base64 audio payloads via 0600 temp file (--data-binary @file) and handled cancel phrases right after 'Yes?'",
+    "Instant local UI commands (e.g. 'dark mode') now speak aloud and immediately reopen voice conversation mode via jarrod-local-reply",
+    "Tracked background voice AI replies in usage-tracker.js",
+    "Expanded 15-second watchdog JS syntax guard to cover all 17 core runtime and UI modules"
   ]
 }

@@ -583,6 +583,15 @@
         if (!spoke) resumeWakeAfterSpeech();
       }, 1200);
     }).observe(send, { attributes: true, attributeFilter: ['class'] });
+    // Instant local UI replies (e.g. "dark mode") never toggle btn-stop: handle TTS & conversation resume immediately.
+    window.addEventListener('jarrod-local-reply', () => {
+      addSpeakers();
+      let spoke = false;
+      if (spokenTurn || readAloudAlways()) spoke = !!sayLastReply();
+      spokenTurn = false;
+      userStopped = false;
+      if (!spoke) resumeWakeAfterSpeech();
+    });
     // Typing or sending yourself stops the voice.
     box.addEventListener('input', () => { if (!spokenTurnListening) stopSpeaking(); });
 
