@@ -46,6 +46,7 @@
     download: svg('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),
     chevron: svg('<path d="M9 6l6 6-6 6"/>'),
     mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),
+    wake: svg('<path d="M4 12h2M8 8v8M12 5v14M16 8v8M18 12h2"/>'),
     speaker: svg('<path d="M4 9h4l5-4v14l-5-4H4V9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>'),
     speakerOff: svg('<path d="M4 9h4l5-4v14l-5-4H4V9z"/><path d="M17 9.5l5 5M22 9.5l-5 5"/>'),
   };
@@ -435,12 +436,44 @@
     }, 2500);
   }
 
-  // ── Voice: talk to Jarrod, hear it answer ──────────────────────────────────
+  // ── Voice: talk to Jarrod, hear it answer, + hands-free "Hey Jarrod" wake word ──
   // The mic button uses the browser's speech recognition (Chrome on Android, over https):
-  // what you say goes into the box and is sent when you stop. A reply to something you said
-  // is read aloud; with "Read replies aloud" on (Settings → AI), every reply is.
+  // what you say goes into the box and is sent when you stop. With "Hey Jarrod" on,
+  // Jarrod listens continuously for "Hey Jarrod [Agent]" (one-shot or two-step), sends
+  // your command, speaks the reply aloud, and resumes listening automatically.
   const VOICE_KEY = 'jarrod-read-aloud';
+  const WAKE_KEY = 'jarrod-hey-jarrod';
   const readAloudAlways = () => { try { return localStorage.getItem(VOICE_KEY) === '1'; } catch (e) { return false; } };
+  const wakeWordEnabled = () => { try { return localStorage.getItem(WAKE_KEY) === '1'; } catch (e) { return false; } };
+  const setWakeWordPref = (on) => {
+    try { localStorage.setItem(WAKE_KEY, on ? '1' : '0'); } catch (e) {}
+    window.dispatchEvent(new Event('jarrod-hey-jarrod'));
+  };
+
+  function playWakeChime(kind = 'wake') {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ctx = new AC();
+      const now = ctx.currentTime;
+      const notes = kind === 'send' ? [660, 880] : kind === 'cancel' ? [440, 330] : [523.25, 659.25];
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + i * 0.08);
+        gain.gain.setValueAtTime(0.001, now + i * 0.08);
+        gain.gain.exponentialRampToValueAtTime(0.09, now + i * 0.08 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.08 + 0.16);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + i * 0.08);
+        osc.stop(now + i * 0.08 + 0.18);
+      });
+      setTimeout(() => { try { ctx.close(); } catch (_) {} }, 450);
+    } catch (_) {}
+  }
+
   function setupVoice() {
     const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
     const box = document.getElementById('ai-chat-input');
@@ -450,32 +483,43 @@
     const synth = window.speechSynthesis;
     let spokenTurn = false;
     let spokenTurnListening = false;
+    let resumeWakeAfterSpeech = () => {};
 
     // Say one reply aloud, without code blocks. Tapping its speaker again stops it.
     let speakingBtn = null;
     const idle = (btn) => { if (btn) { btn.classList.remove('speaking'); btn.setAttribute('aria-label', 'Read this reply aloud'); } };
     const speakReply = (bubble) => {
-      if (!synth || !bubble) return;
+      if (!synth || !bubble) return false;
       const textEl = bubble.querySelector('.bot-text');
-      if (!textEl) return;
+      if (!textEl) return false;
       const copy = textEl.cloneNode(true);
       copy.querySelectorAll('pre, code, .thinking-indicator').forEach((n) => n.remove());
       const text = copy.textContent.replace(/\s+/g, ' ').trim().slice(0, 1500);
-      if (!text) return;
+      if (!text) return false;
       synth.cancel(); idle(speakingBtn);
       const btn = bubble.querySelector(':scope > .phone-say');
       const u = new SpeechSynthesisUtterance(text);
       u.lang = navigator.language || 'en-AU';
-      const done = () => { if (speakingBtn === btn) { idle(btn); speakingBtn = null; } };
+      let finished = false;
+      let safetyTimer = 0;
+      const done = () => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(safetyTimer);
+        if (speakingBtn === btn) { idle(btn); speakingBtn = null; }
+        resumeWakeAfterSpeech();
+      };
       u.onend = done; u.onerror = done;
+      safetyTimer = setTimeout(done, Math.min(Math.max(text.length * 100, 5000), 35000));
       if (btn) { btn.classList.add('speaking'); btn.setAttribute('aria-label', 'Stop reading'); speakingBtn = btn; }
       synth.speak(u);
+      return true;
     };
     const stopSpeaking = () => { if (synth) synth.cancel(); idle(speakingBtn); speakingBtn = null; };
     // The finished reply: the last of Jarrod's messages once the chat is idle again.
     const sayLastReply = () => {
       const bots = document.querySelectorAll('#ai-chat-body .bot-bubble');
-      speakReply(bots[bots.length - 1]);
+      return speakReply(bots[bots.length - 1]);
     };
 
     // A speaker under each finished reply (not on the one still being written).
@@ -530,52 +574,359 @@
       idleTimer = setTimeout(() => {
         if (send.classList.contains('btn-stop')) return;
         addSpeakers();
-        if (!userStopped && (spokenTurn || readAloudAlways())) sayLastReply();
+        let spoke = false;
+        if (!userStopped && (spokenTurn || readAloudAlways())) spoke = !!sayLastReply();
         spokenTurn = false;
         userStopped = false;
+        if (!spoke) resumeWakeAfterSpeech();
       }, 1200);
     }).observe(send, { attributes: true, attributeFilter: ['class'] });
     // Typing or sending yourself stops the voice.
     box.addEventListener('input', () => { if (!spokenTurnListening) stopSpeaking(); });
 
     if (!Rec) return; // no speech recognition in this browser: read-aloud still works
+
+    const wakeApi = window.JarrodWakeWord || {
+      parseWakePhrase: (s) => {
+        const m = String(s || '').trim().match(/\b((?:hey|ok|okay|hi|yo)\s+(?:jarrod|jared|jarred|jarod|gerard)(?:\s+agent)?)\b[\s,.:;!?-]*([\s\S]*)$/i);
+        return m ? { matched: true, wakePhrase: m[1], command: (m[2] || '').trim() } : { matched: false, wakePhrase: '', command: '' };
+      },
+      isCancelPhrase: (s) => /^(?:cancel|never\s*mind|stop\s+listening)[\s.!?]*$/i.test(String(s || '').trim()),
+    };
+
     const mic = document.createElement('button');
     mic.type = 'button'; mic.className = 'phone-mic';
     mic.setAttribute('aria-label', 'Talk to Jarrod');
     mic.innerHTML = ICON.mic;
     send.before(mic);
-    let rec = null;
-    const stop = () => { if (rec) rec.stop(); };
+
+    // ── Hands-free "Hey Jarrod" wake word ───────────────────────────────────
+    let wakeBtn = null;
+    let wakeRec = null;
+    let wakeAwake = false;
+    let wakeRestartTimer = 0;
+    let wakeCommitTimer = 0;
+    let wakeAwakeTimer = 0;
+    let wakePendingCmd = '';
+    let wakeBackoff = 350;
+    let wakeLock = null;
+    let manualRec = null;
+
+    const defaultPlaceholder = () => (wakeWordEnabled() ? 'Say "Hey Jarrod"…' : 'Message Jarrod…');
+    const paintWake = () => {
+      const on = wakeWordEnabled();
+      if (wakeBtn) {
+        wakeBtn.classList.toggle('armed', on && !wakeAwake);
+        wakeBtn.classList.toggle('awake', on && wakeAwake);
+        wakeBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        wakeBtn.setAttribute('aria-label', !on ? 'Hey Jarrod wake word off' : (wakeAwake ? 'Hey Jarrod is listening for your command' : 'Hey Jarrod wake word on'));
+        wakeBtn.title = !on ? 'Turn on "Hey Jarrod" hands-free voice' : 'Hands-free "Hey Jarrod" active (tap to turn off)';
+      }
+      if (!manualRec) {
+        box.placeholder = wakeAwake ? 'Listening for your command…' : defaultPlaceholder();
+      }
+    };
+
+    const releaseWakeLock = () => {
+      if (wakeLock) { try { wakeLock.release(); } catch (_) {} wakeLock = null; }
+    };
+    const acquireWakeLock = async () => {
+      if (!wakeWordEnabled() || document.visibilityState !== 'visible' || wakeLock) return;
+      try {
+        if (navigator.wakeLock && typeof navigator.wakeLock.request === 'function') {
+          wakeLock = await navigator.wakeLock.request('screen');
+          wakeLock.addEventListener('release', () => { wakeLock = null; });
+        }
+      } catch (_) {}
+    };
+
+    const clearWakeTimers = () => {
+      clearTimeout(wakeRestartTimer); wakeRestartTimer = 0;
+      clearTimeout(wakeCommitTimer); wakeCommitTimer = 0;
+      clearTimeout(wakeAwakeTimer); wakeAwakeTimer = 0;
+    };
+
+    const stopWakeRec = (keepState = false) => {
+      clearWakeTimers();
+      wakePendingCmd = '';
+      if (!keepState) {
+        wakeAwake = false;
+        spokenTurnListening = false;
+      }
+      const r = wakeRec;
+      wakeRec = null;
+      if (r) {
+        r.onresult = null; r.onerror = null; r.onend = null;
+        try { r.stop(); } catch (_) { try { r.abort(); } catch (_) {} }
+      }
+      paintWake();
+    };
+
+    const canRunWake = () => (
+      wakeWordEnabled()
+      && document.visibilityState === 'visible'
+      && !manualRec
+      && !send.classList.contains('btn-stop')
+      && !(synth && synth.speaking)
+    );
+
+    const scheduleWakeRestart = (delayMs) => {
+      clearTimeout(wakeRestartTimer);
+      if (!canRunWake()) return;
+      wakeRestartTimer = setTimeout(() => {
+        wakeRestartTimer = 0;
+        if (canRunWake() && !wakeRec) startWakeRec();
+      }, delayMs);
+    };
+
+    const commitWakeCommand = () => {
+      const cmd = wakePendingCmd.trim();
+      clearWakeTimers();
+      wakePendingCmd = '';
+      wakeAwake = false;
+      spokenTurnListening = false;
+      paintWake();
+      if (!cmd) return;
+      if (wakeApi.isCancelPhrase(cmd)) {
+        playWakeChime('cancel');
+        box.value = '';
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+        window.uiManager?.showToast('Cancelled.', 'info', 1800);
+        return;
+      }
+      playWakeChime('send');
+      stopWakeRec(false);
+      box.value = cmd;
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      if (!send.classList.contains('btn-stop')) {
+        spokenTurn = true;
+        send.click();
+      }
+    };
+
+    const startWakeRec = () => {
+      if (!canRunWake() || wakeRec) return;
+      acquireWakeLock();
+      const r = new Rec();
+      r.lang = navigator.language || 'en-AU';
+      r.interimResults = true;
+      r.continuous = true;
+      wakeRec = r;
+      let handledThrough = 0;
+
+      r.onstart = () => {
+        wakeBackoff = 350;
+        paintWake();
+      };
+
+      r.onresult = (e) => {
+        if (r !== wakeRec) return;
+        const startIdx = Math.max(handledThrough, e.resultIndex || 0);
+        let chunk = '';
+        let latestIsFinal = false;
+        for (let i = startIdx; i < e.results.length; i++) {
+          chunk += (chunk ? ' ' : '') + String(e.results[i][0]?.transcript || '');
+          if (i === e.results.length - 1) latestIsFinal = !!e.results[i].isFinal;
+        }
+        chunk = chunk.replace(/\s+/g, ' ').trim();
+        if (!chunk) return;
+
+        if (!wakeAwake) {
+          const parsed = wakeApi.parseWakePhrase(chunk);
+          if (!parsed.matched) {
+            if (latestIsFinal) handledThrough = e.results.length;
+            return;
+          }
+          stopSpeaking();
+          wakeAwake = true;
+          spokenTurnListening = true;
+          playWakeChime('wake');
+          paintWake();
+          clearTimeout(wakeAwakeTimer);
+          wakeAwakeTimer = setTimeout(() => {
+            if (wakeAwake && !wakePendingCmd.trim()) {
+              wakeAwake = false;
+              spokenTurnListening = false;
+              handledThrough = e.results.length;
+              paintWake();
+            }
+          }, 8000);
+          if (parsed.command) {
+            wakePendingCmd = parsed.command;
+            box.value = wakePendingCmd;
+            box.dispatchEvent(new Event('input', { bubbles: true }));
+            clearTimeout(wakeCommitTimer);
+            wakeCommitTimer = setTimeout(() => {
+              handledThrough = e.results.length;
+              commitWakeCommand();
+            }, latestIsFinal ? 350 : 1050);
+          } else {
+            if (latestIsFinal) handledThrough = e.results.length;
+            window.uiManager?.showToast('Hey Jarrod — listening…', 'info', 2000);
+          }
+          return;
+        }
+
+        // Already awake: capture spoken command (strip repeated wake phrase if browser kept it in same segment).
+        const parsed = wakeApi.parseWakePhrase(chunk);
+        const cmd = parsed.matched ? parsed.command : chunk;
+        if (!cmd) {
+          if (latestIsFinal) handledThrough = e.results.length;
+          return;
+        }
+        if (wakeApi.isCancelPhrase(cmd)) {
+          clearWakeTimers();
+          wakePendingCmd = '';
+          wakeAwake = false;
+          spokenTurnListening = false;
+          handledThrough = e.results.length;
+          playWakeChime('cancel');
+          box.value = '';
+          box.dispatchEvent(new Event('input', { bubbles: true }));
+          paintWake();
+          window.uiManager?.showToast('Listening cancelled.', 'info', 1800);
+          return;
+        }
+        wakePendingCmd = cmd;
+        box.value = cmd;
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+        clearTimeout(wakeAwakeTimer);
+        wakeAwakeTimer = setTimeout(() => {
+          if (wakeAwake) commitWakeCommand();
+        }, 7000);
+        clearTimeout(wakeCommitTimer);
+        wakeCommitTimer = setTimeout(() => {
+          handledThrough = e.results.length;
+          commitWakeCommand();
+        }, latestIsFinal ? 300 : 1100);
+      };
+
+      r.onerror = (e) => {
+        if (r !== wakeRec) return;
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+          setWakeWordPref(false);
+          stopWakeRec(false);
+          releaseWakeLock();
+          window.uiManager?.showToast('Allow the microphone for this site to use "Hey Jarrod".', 'warning', 6000);
+          return;
+        }
+        if (e.error === 'audio-capture') {
+          wakeBackoff = Math.min(wakeBackoff * 2, 3000);
+        }
+      };
+
+      r.onend = () => {
+        if (r !== wakeRec) return;
+        wakeRec = null;
+        if (wakeAwake && wakePendingCmd.trim()) {
+          commitWakeCommand();
+          return;
+        }
+        wakeAwake = false;
+        spokenTurnListening = false;
+        paintWake();
+        if (canRunWake()) {
+          const delay = wakeBackoff;
+          wakeBackoff = Math.min(wakeBackoff + 250, 1500);
+          scheduleWakeRestart(delay);
+        }
+      };
+
+      try {
+        r.start();
+      } catch (_) {
+        wakeRec = null;
+        scheduleWakeRestart(1000);
+      }
+    };
+
+    resumeWakeAfterSpeech = () => {
+      if (canRunWake()) scheduleWakeRestart(450);
+    };
+
+    if (headerRight) {
+      wakeBtn = document.createElement('button');
+      wakeBtn.type = 'button';
+      wakeBtn.className = 'phone-icon-btn phone-wake';
+      wakeBtn.innerHTML = `${ICON.wake}<span>Hey</span>`;
+      wakeBtn.addEventListener('click', () => {
+        const next = !wakeWordEnabled();
+        setWakeWordPref(next);
+        if (next) {
+          stopSpeaking();
+          startWakeRec();
+          window.uiManager?.showToast('Hands-free on — say "Hey Jarrod" anytime.', 'success', 2800);
+        } else {
+          stopWakeRec(false);
+          releaseWakeLock();
+          window.uiManager?.showToast('Hey Jarrod wake word off.', 'info', 2000);
+        }
+      });
+      headerRight.prepend(wakeBtn);
+    }
+
+    window.addEventListener('jarrod-hey-jarrod', () => {
+      paintWake();
+      if (wakeWordEnabled()) {
+        if (canRunWake() && !wakeRec) startWakeRec();
+      } else {
+        stopWakeRec(false);
+        releaseWakeLock();
+      }
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        stopWakeRec(false);
+        releaseWakeLock();
+      } else if (canRunWake()) {
+        scheduleWakeRestart(300);
+      }
+    });
+
+    // Pause wake listener whenever Jarrod starts replying; idle observer resumes it after TTS.
+    new MutationObserver(() => {
+      if (send.classList.contains('btn-stop') && wakeRec) stopWakeRec(false);
+    }).observe(send, { attributes: true, attributeFilter: ['class'] });
+
+    paintWake();
+    if (canRunWake()) scheduleWakeRestart(600);
+
+    // ── Manual push-to-talk mic button ──────────────────────────────────────
+    const stopManual = () => { if (manualRec) manualRec.stop(); };
     mic.addEventListener('click', () => {
-      if (rec) return stop();
+      if (manualRec) return stopManual();
+      stopWakeRec(false);
       stopSpeaking(); spokenTurnListening = true;
-      rec = new Rec();
-      rec.lang = navigator.language || 'en-AU';
-      rec.interimResults = true;
-      rec.continuous = false;
+      manualRec = new Rec();
+      manualRec.lang = navigator.language || 'en-AU';
+      manualRec.interimResults = true;
+      manualRec.continuous = false;
       let heard = '';
       mic.classList.add('listening'); mic.setAttribute('aria-label', 'Stop listening');
       box.placeholder = 'Listening…';
-      rec.onresult = (e) => {
+      manualRec.onresult = (e) => {
         heard = Array.from(e.results).map((r) => r[0].transcript).join('');
         box.value = heard; box.dispatchEvent(new Event('input', { bubbles: true }));
       };
-      rec.onerror = (e) => {
+      manualRec.onerror = (e) => {
         if (e.error === 'not-allowed' || e.error === 'service-not-allowed')
           window.uiManager?.showToast('Allow the microphone for this site (tap the lock icon in the address bar).', 'warning', 6000);
       };
-      rec.onend = () => {
-        rec = null; spokenTurnListening = false;
+      manualRec.onend = () => {
+        manualRec = null; spokenTurnListening = false;
         mic.classList.remove('listening'); mic.setAttribute('aria-label', 'Talk to Jarrod');
-        box.placeholder = 'Message Jarrod…';
+        box.placeholder = defaultPlaceholder();
         if (heard.trim() && !send.classList.contains('btn-stop')) { spokenTurn = true; send.click(); }
+        else if (canRunWake()) scheduleWakeRestart(400);
       };
-      try { rec.start(); } catch (e) {
-        rec = null;
+      try { manualRec.start(); } catch (e) {
+        manualRec = null;
         spokenTurnListening = false;
         mic.classList.remove('listening');
         mic.setAttribute('aria-label', 'Talk to Jarrod');
-        box.placeholder = 'Message Jarrod…';
+        box.placeholder = defaultPlaceholder();
+        if (canRunWake()) scheduleWakeRestart(600);
       }
     });
   }
@@ -708,6 +1059,13 @@
         const t = document.createElement('span'); t.textContent = 'Talk-back: read every reply aloud (replies to what you say are always read)';
         row.append(cb, t); ai.appendChild(row);
       }
+      if (window.SpeechRecognition || window.webkitSpeechRecognition) {
+        const row = document.createElement('label'); row.className = 'ph-switch';
+        const cb = document.createElement('input'); cb.type = 'checkbox'; cb.dataset.wakeSwitch = '1'; cb.checked = wakeWordEnabled();
+        cb.addEventListener('change', () => setWakeWordPref(cb.checked));
+        const t = document.createElement('span'); t.textContent = '"Hey Jarrod" wake word: hands-free listening (say "Hey Jarrod" + your command)';
+        row.append(cb, t); ai.appendChild(row);
+      }
 
       const ws = section('Workspace', false);
       const pathLabel = [...zone.querySelectorAll('label')].find((l) => /WORKSPACE PATH/i.test(l.textContent));
@@ -763,6 +1121,10 @@
     window.addEventListener('jarrod-talkback', () => {
       const cb = zone.querySelector('input[data-talkback-switch="1"]');
       if (cb) cb.checked = readAloudAlways();
+    });
+    window.addEventListener('jarrod-hey-jarrod', () => {
+      const cb = zone.querySelector('input[data-wake-switch="1"]');
+      if (cb) cb.checked = wakeWordEnabled();
     });
     regroup();
   }

@@ -1,12 +1,10 @@
 {
-  "version": "12.16.0",
-  "cache": "jarrod-app-v29",
-  "releasedAt": "2026-12-10T23:50:00Z",
+  "version": "12.17.0",
+  "cache": "jarrod-app-v30",
+  "releasedAt": "2026-12-11T06:10:00Z",
   "changelog": [
-    "Pre-write JS syntax guard in main.js blocks broken AI self-edits before overwriting live Jarrod files",
-    "Fixed stale EventSource reconnect race in web/bridge.js that could falsely trigger 'open in another tab' on mobile",
-    "Restricted automatic network retries in web/bridge.js to idempotent channels so 5G drops never duplicate AI chats or shell commands",
-    "Eliminated saved-chat trailing-newline repair churn and capped .repair-backup growth",
-    "Added null-safe DOM guards in ui-manager.js and phone.js"
+    "Added hands-free 'Hey Jarrod' / 'Hey Jarrod Agent' wake-word voice activation (one-shot commands and two-step wake)",
+    "Added one-tap 'Hey Jarrod' toggle in the top bar and Settings → AI with live listening indicator and audio chimes",
+    "Auto-pauses wake listening during Jarrod's replies and speech playback (echo-free), with screen Wake Lock support"
   ]
 }

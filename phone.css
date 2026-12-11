@@ -169,6 +169,27 @@ body.phone .phone-mic.listening { color: #fff; background: var(--red); animation
 @keyframes ph-listen { 50% { opacity: .65; } }
 body.phone .phone-mic:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 body.phone .phone-talkback.on { color: var(--accent); }
+body.phone .phone-wake {
+  position: relative;
+  width: auto !important;
+  min-width: auto !important;
+  padding: 0 10px !important;
+  gap: 5px;
+  border-radius: 999px !important;
+  font: 600 12px/1 var(--font-ui);
+}
+body.phone .phone-wake svg { width: 16px; height: 16px; }
+body.phone .phone-wake.armed {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+body.phone .phone-wake.awake {
+  color: #fff;
+  background: var(--accent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 32%, transparent);
+  animation: ph-listen 0.9s ease-in-out infinite;
+}
 body.phone .phone-say {
   display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; margin-top: var(--ph-1);
   padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-secondary); cursor: pointer;
