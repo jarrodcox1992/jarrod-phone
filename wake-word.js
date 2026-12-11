@@ -1,5 +1,5 @@
-// Pure wake-phrase parser for hands-free "Hey Jarrod" / "Hey Jarrod Agent" voice activation.
-// Shared between browser UI (phone.js) and Node unit tests (test_wake_word.js).
+// Pure wake-phrase & conversation-control parser for hands-free "Hey Jarrod" voice mode.
+// Shared between browser UI (phone.js), backend (main.js), and Node tests (test_wake_word.js).
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -14,6 +14,10 @@
   // match the latest wake phrase and extract only the actual spoken command.
   const WAKE_RE = new RegExp(`^(?:[\\s\\S]*\\b)?(${GREETING}[\\s,]+${NAME}(?:[\\s,]+agent)?)\\b[\\s,.:;!?\\u2013\\u2014-]*([\\s\\S]*)$`, 'i');
   const CANCEL_RE = /^(?:cancel|never\s*mind|nevermind|stop\s+listening|forget\s+it|dismiss)[\s.!?]*$/i;
+  const END_CONVO_RE = new RegExp(
+    `^(?:bye|goodbye|good\\s+bye|see\\s+ya|see\\s+you|that'?s\\s+all|that'?s\\s+it|i'?m\\s+done|all\\s+done|done|stop\\s+talking|end\\s+(?:chat|conversation)|go\\s+to\\s+sleep|thanks?(?:\\s+you)?(?:\\s+${NAME})?(?:\\s+agent)?|thank\\s+you(?:\\s+${NAME})?(?:\\s+agent)?|bye\\s+${NAME}(?:\\s+agent)?)[\\s,.!?]*$`,
+    'i'
+  );
 
   function parseWakePhrase(raw) {
     const text = String(raw || '').replace(/\s+/g, ' ').trim();
@@ -29,5 +33,10 @@
     return CANCEL_RE.test(String(raw || '').trim());
   }
 
-  return { parseWakePhrase, isCancelPhrase, WAKE_RE };
+  function isEndConversationPhrase(raw) {
+    const t = String(raw || '').trim();
+    return CANCEL_RE.test(t) || END_CONVO_RE.test(t);
+  }
+
+  return { parseWakePhrase, isCancelPhrase, isEndConversationPhrase, WAKE_RE };
 });
