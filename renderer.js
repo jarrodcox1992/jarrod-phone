@@ -10,9 +10,9 @@ function initiateBootSequence() {
 
   const finishBoot = () => {
     if (loader) loader.classList.add('hidden');
-    appendLogLine('⚡ QUANTUM NEXUS v12.20 ONLINE. WELCOME, DEVELOPER.', 'success');
+    appendLogLine('⚡ QUANTUM NEXUS v12.21 ONLINE. WELCOME, DEVELOPER.', 'success');
     if (!document.body?.classList.contains('phone')) {
-      setTimeout(() => window.uiManager?.showToast('Quantum Nexus v12.20 Online ⚡', 'success', 3500), 300);
+      setTimeout(() => window.uiManager?.showToast('Quantum Nexus v12.21 Online ⚡', 'success', 3500), 300);
     }
     setTimeout(() => {
       if (!isWatcherActive && !window.JarrodApp) {
@@ -4035,11 +4035,12 @@ async function renderConfigForm() {
                 <option value="openhermes:latest" ${model === 'openhermes:latest' ? 'selected' : ''}>openhermes:latest</option>
               </optgroup>
               <optgroup label="GOOGLE GEMINI">
+                <option value="gemini-4-neon" ${model === 'gemini-4-neon' ? 'selected' : ''}>gemini-4-neon (Gemini 4 Neon · 1M · Coding &amp; Agents)</option>
+                <option value="gemini-4-hydrogen" ${model === 'gemini-4-hydrogen' ? 'selected' : ''}>gemini-4-hydrogen (Gemini 4 Hydrogen · 1M · Fast &amp; Free Tier)</option>
+                <option value="gemini-4-carbon" ${model === 'gemini-4-carbon' ? 'selected' : ''}>gemini-4-carbon (Gemini 4 Carbon · 1M · Deep Reasoning)</option>
+                <option value="gemini-3.8-flash" ${model === 'gemini-3.8-flash' ? 'selected' : ''}>gemini-3.8-flash</option>
                 <option value="gemini-2.5-flash" ${model === 'gemini-2.5-flash' ? 'selected' : ''}>gemini-2.5-flash</option>
                 <option value="gemini-2.5-pro" ${model === 'gemini-2.5-pro' ? 'selected' : ''}>gemini-2.5-pro</option>
-                <option value="gemini-2.5-flash-lite" ${model === 'gemini-2.5-flash-lite' ? 'selected' : ''}>gemini-2.5-flash-lite</option>
-                <option value="gemini-2.0-flash" ${model === 'gemini-2.0-flash' ? 'selected' : ''}>gemini-2.0-flash</option>
-                <option value="gemini-flash-latest" ${model === 'gemini-flash-latest' ? 'selected' : ''}>gemini-flash-latest</option>
               </optgroup>
               <optgroup label="OPENAI">
                 <option value="gpt-5" ${model === 'gpt-5' ? 'selected' : ''}>gpt-5</option>
@@ -4206,7 +4207,7 @@ async function renderConfigForm() {
   // Known models per provider (fallback defaults)
   const KNOWN_MODELS = {
     ollama: ['gemma4:26b','llama3.1:8b','llama3.2:latest','llama3.3:70b-instruct-q4_K_M','codellama:latest','deepseek-coder:latest','mistral:latest','mixtral:latest','qwen2.5-coder:latest','phi3:latest','command-r:latest','gemma:latest','vicuna:latest','yi:latest','solar:latest'],
-    gemini: ['gemini-2.5-flash','gemini-2.5-pro','gemini-2.5-flash-lite','gemini-2.0-flash','gemini-flash-latest'],
+    gemini: ['gemini-4-neon','gemini-4-hydrogen','gemini-4-carbon','gemini-3.8-flash','gemini-2.5-flash','gemini-2.5-pro'],
     openai: ['gpt-5','gpt-5-mini','gpt-4.1','gpt-4.1-mini','gpt-4o','gpt-4o-mini','o3','o3-mini','o4-mini'],
     anthropic: ['claude-sonnet-4-20250514','claude-3-5-sonnet-20241022','claude-3-5-haiku-20241022','claude-3-opus-20240229','claude-3-haiku-20240307'],
     deepseek: ['deepseek-flash','deepseek-v4-pro'],
@@ -4214,12 +4215,17 @@ async function renderConfigForm() {
     cohere: ['command-r-plus','command-r']
   };
 
-  // The model picked when you switch to an engine (each engine's fast, cheap model).
-  const ENGINE_DEFAULT_MODEL = { deepseek: 'deepseek-flash', gemini: 'gemini-2.5-flash', openai: 'gpt-4o-mini' };
+  // The model picked when you switch to an engine.
+  const ENGINE_DEFAULT_MODEL = { deepseek: 'deepseek-flash', gemini: 'gemini-4-neon', openai: 'gpt-4o-mini' };
 
   const DEEPSEEK_MODEL_LABELS = {
     'deepseek-flash': 'deepseek-flash (DeepSeek-V4.1-Flash-1017 · 1M · Vision + Thinking)',
     'deepseek-v4-pro': 'deepseek-v4-pro (DeepSeek-V4-Pro-0813 · 1M · Deep Reasoning)',
+  };
+  const GEMINI_MODEL_LABELS = {
+    'gemini-4-neon': 'gemini-4-neon (Gemini 4 Neon · 1M · Coding & Agents)',
+    'gemini-4-hydrogen': 'gemini-4-hydrogen (Gemini 4 Hydrogen · 1M · Fast & Free Tier)',
+    'gemini-4-carbon': 'gemini-4-carbon (Gemini 4 Carbon · 1M · Deep Reasoning)',
   };
   const LEGACY_DEEPSEEK_MODELS = new Set(['deepseek-chat', 'deepseek-reasoner', 'deepseek-v4-flash', 'deepseek-v4-flash-vision-exp']);
 
@@ -4233,8 +4239,8 @@ async function renderConfigForm() {
     if (prov === 'deepseek' && LEGACY_DEEPSEEK_MODELS.has(selectModel)) {
       selectModel = 'deepseek-flash';
     }
-    if (prov === 'gemini' && /^gemini-4-/.test(String(selectModel || ''))) {
-      selectModel = 'gemini-2.5-flash';
+    if (prov === 'gemini' && /^gemini-1\.5-/.test(String(selectModel || ''))) {
+      selectModel = 'gemini-4-neon';
     }
     if (prov === 'auto') {
       modelSelect.innerHTML = '<option value="auto" selected>Picked for each message</option>';
@@ -4259,11 +4265,16 @@ async function renderConfigForm() {
     const seen = new Set();
     const merged = [];
 
+    const labelFor = (id, fallback) => {
+      if (prov === 'deepseek' && DEEPSEEK_MODEL_LABELS[id]) return DEEPSEEK_MODEL_LABELS[id];
+      if (prov === 'gemini' && GEMINI_MODEL_LABELS[id]) return GEMINI_MODEL_LABELS[id];
+      return fallback;
+    };
+
     for (const m of liveModels) {
       if (!seen.has(m.id)) {
         seen.add(m.id);
-        const label = (prov === 'deepseek' && DEEPSEEK_MODEL_LABELS[m.id]) ? DEEPSEEK_MODEL_LABELS[m.id] : m.name;
-        merged.push({ id: m.id, name: label, source: 'live' });
+        merged.push({ id: m.id, name: labelFor(m.id, m.name), source: 'live' });
       }
     }
     // A local Ollama model only works if it's installed, so once Ollama answers,
@@ -4272,8 +4283,7 @@ async function renderConfigForm() {
     for (const id of presets) {
       if (!seen.has(id)) {
         seen.add(id);
-        const label = (prov === 'deepseek' && DEEPSEEK_MODEL_LABELS[id]) ? DEEPSEEK_MODEL_LABELS[id] : id;
-        merged.push({ id, name: label, source: 'default' });
+        merged.push({ id, name: labelFor(id, id), source: 'default' });
       }
     }
 

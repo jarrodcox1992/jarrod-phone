@@ -1,6 +1,6 @@
 // Offline shell for the Jarrod phone app. App files are served from the cache and
 // refreshed in the background; DeepSeek requests always go to the network.
-const CACHE = 'jarrod-app-v33';
+const CACHE = 'jarrod-app-v34';
 const SHELL = [
   './', 'index.html', 'style.css', 'responsive.css', 'phone.css', 'polish.css', 'wake-word.js', 'phone.js', 'logo.png',
   'ui-manager.js', 'renderer.js', 'preload.js', 'manifest.webmanifest', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png',
